@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kubernetes-lab"
+version = "0.1.0"
+description = "A deliberately small FastAPI application for hands-on Kubernetes learning."
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi==0.165.2",
+  "psycopg[binary]==3.3.9",
+  "redis==8.1.0",
+  "uvicorn==0.55.0",
+]
+
+[project.optional-dependencies]
+test = [
+  "httpx==0.28.1",
+  "pytest==9.0.2",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.setuptools.package-data]
+app = ["static/*"]
