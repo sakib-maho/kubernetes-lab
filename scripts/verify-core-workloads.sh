@@ -7,11 +7,13 @@ readonly CHECK_POD="core-service-check"
 
 cleanup() {
   if ! kubectl --context "${CONTEXT}" --namespace "${NAMESPACE}" \
-    delete pod "${CHECK_POD}" --ignore-not-found --wait=false; then
+    delete pod "${CHECK_POD}" --ignore-not-found --wait=true; then
     echo "Warning: could not remove verification pod ${CHECK_POD}." >&2
   fi
 }
 trap cleanup EXIT
+
+cleanup
 
 kubectl --context "${CONTEXT}" --namespace "${NAMESPACE}" \
   rollout status deployment/core-web --timeout=180s
