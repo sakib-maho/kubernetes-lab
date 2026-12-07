@@ -8,7 +8,7 @@ A portfolio-ready, hands-on Kubernetes learning project built around a deliberat
 - Plain HTML, CSS and JavaScript
 - PostgreSQL 17 and Redis 8
 - Docker Compose for the local application baseline
-- kind, kubectl and Helm for local Kubernetes (introduced in later phases)
+- kubectl 1.37, kind 0.33, and Helm 4 for local Kubernetes
 
 ## Application architecture
 
@@ -41,7 +41,13 @@ This is the target architecture. Kubernetes manifests and Helm packaging are add
 - Python 3.11 or newer
 - Git
 
-Later phases require `kubectl`, `kind`, and Helm.
+Install the local Kubernetes tools with Homebrew:
+
+```bash
+brew install kubernetes-cli kind helm
+```
+
+The checked-in kind node image runs Kubernetes 1.37.0. Keep `kubectl` within one minor version of the cluster API server.
 
 ## Local setup
 
@@ -70,7 +76,23 @@ The Compose credentials are intentionally local-only examples. Never reuse them 
 
 ## Kubernetes deployment
 
-Planned for the manifests phase. Resources will live under `k8s/`.
+Create and verify the local cluster:
+
+```bash
+./scripts/create-cluster.sh
+./scripts/verify-cluster.sh
+kubectl cluster-info --context kind-kubernetes-lab
+```
+
+The cluster has one control-plane node and two workers. Its node image is pinned by tag and digest in the setup script for reproducibility. The script preserves an existing cluster rather than replacing it.
+
+Delete only this lab cluster when you no longer need it:
+
+```bash
+./scripts/delete-cluster.sh
+```
+
+Application resources will live under `k8s/` in the workloads phase. See [the cluster architecture guide](docs/cluster-architecture.md) for concepts and commands.
 
 ## Helm
 
@@ -111,6 +133,8 @@ Verified locally on 2026-12-07:
 - `docker compose config --quiet`: passed.
 - `docker compose up --build --wait`: FastAPI, PostgreSQL, and Redis became healthy on Apple Silicon.
 - Runtime checks returned `alive`, `ready`, database `lab`, and an incrementing Redis visit count.
+- kubectl 1.37.3, kind 0.33.0, Helm 4.3.3, and Kubernetes 1.37.0 were verified on ARM64.
+- All three kind nodes reached `Ready`; API readiness, system pods, cluster DNS, and pod-to-Service connectivity passed.
 
 See [the learning log](docs/learning-log.md) for commands and observed behavior.
 
