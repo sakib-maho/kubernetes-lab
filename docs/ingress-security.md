@@ -27,7 +27,7 @@ The community ingress-nginx project is retired and its repository is archived, s
 ./scripts/verify-ingress.sh      # loopback port-forward + curl checks
 ```
 
-`verify-ingress.sh` uses `curl --resolve`/`Host:` headers, so `/etc/hosts` is not edited. HTTPS uses a self-signed 30-day certificate generated into `k8s/ingress/tls/` (git-ignored) and loaded as Secret `lab-tls`; curl verifies it with `--cacert`.
+`verify-ingress.sh` uses `curl --resolve`/`Host:` headers, so `/etc/hosts` is not edited. HTTPS uses a self-signed 30-day certificate generated into `k8s/ingress/tls/` (git-ignored) and loaded as Secret `lab-tls`; curl verifies it with `--cacert`. `generate-tls.sh` validates existence, parseability, expiry (at least 24 h remaining, `TLS_MIN_VALID_SECONDS`), key/certificate match and covered hostnames before applying the Secret. Invalid material is never applied or overwritten silently; `--regenerate` backs it up first and `--validate-only` checks without touching the cluster.
 
 | Request | Result |
 | --- | --- |
@@ -42,8 +42,12 @@ The community ingress-nginx project is retired and its repository is archived, s
 
 - **Secrets:** a Secret consumed by env var and read-only volume; rotation reaches the mounted file without a restart but the env var changes only after the Pod is recreated. `app-secrets` (PostgreSQL credentials) was untouched.
 - **DNS:** Pods search `<ns>.svc.cluster.local svc.cluster.local cluster.local` with `ndots:5`; the headless `postgres` Service resolves to the Pod IP and `postgres-0.postgres...` gives a stable Pod name.
-- **RBAC:** ServiceAccount `pod-reader` can get/list/watch Pods in its namespace only; `kubectl auth can-i --as` and real token requests confirm the denials.
+- **RBAC:** ServiceAccount `pod-reader` can get/list/watch Pods in its namespace only; `kubectl auth can-i --as` and real token requests confirm the denials. The in-cluster requests verify the API server against the CA certificate mounted with the ServiceAccount token (no `--no-check-certificate`).
 - **NetworkPolicy:** kindnet's enforcement was proven first (allowed and denied clients in a demo namespace). Only then did `./scripts/install-security.sh` apply policies letting only API Pods reach PostgreSQL and Redis.
+
+### NetworkPolicy trust boundary
+
+The policies trust Pod **labels**: any Pod in `kubernetes-lab` labeled `app.kubernetes.io/name=api` can reach PostgreSQL and Redis. Anyone who can create or relabel Pods in that namespace can therefore bypass them, so Pod-create and label permissions are part of the boundary (RBAC must restrict them). Policies are namespaced selectors, not identity authentication.
 
 Cleanup: `./scripts/cleanup-security.sh [--policies] [--ingress]`.
 

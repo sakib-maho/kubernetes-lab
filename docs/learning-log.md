@@ -256,3 +256,14 @@ Verified on 2026-12-08 (Asia/Tokyo):
 - HTTPS returned 404 until `--entrypoints.websecure.http.tls=true` was added to Traefik.
 - Server-side dry-run of `k8s/ingress` fails before the first install because the `traefik` namespace does not exist yet; validated after install.
 - `kubectl apply` on a Secret created imperatively warned about a missing annotation; rotation now uses `replace`.
+
+### Phase 7 review follow-up
+
+Verified on 2026-12-08 (Asia/Tokyo):
+
+- Traefik now watches only `kubernetes-lab`, with a namespaced Role plus a ClusterRole limited to IngressClasses and Nodes. As the `traefik` ServiceAccount, `can-i` allowed Ingress/Secrets in `kubernetes-lab` and denied Ingress in `default`, Secrets in `kube-system`, Ingress updates and Pods. `verify-ingress.sh` (HTTP, HTTPS, host/path routing) passed with no Forbidden log lines. With `disableClusterScopeResources=true` Traefik returned 404 for the Ingress, so that option was rejected.
+- `generate-tls.sh` rejected, with exit 1 and no cluster change: a certificate expiring within the configured window, a mismatched key, and non-certificate files. `--regenerate` backed up the invalid files and issued a new pair. An already-expired certificate was not tested separately (the `-checkend 0` branch is untested).
+- The RBAC demo now verifies the API server with the mounted CA (Python `ssl` in the application image) and still returned 200 / 403 / 403.
+- `cleanup-security.sh --policies --ingress` initially failed on mixed `resource/name` syntax; after the fix it removed the policies, Ingress, `lab-tls`, Traefik and its RBAC. I reinstalled via `install-ingress.sh` and `install-security.sh`, and all Phase 7 verification scripts passed again.
+- Docker Desktop had stopped; after restarting it the kind nodes came back and all Pods recovered (restart counts 1, data and PVC intact).
+- A mistake: testing `generate-tls.sh` against temporary directories overwrote the cluster Secret `lab-tls` with a test certificate; it was reapplied from the real files.
