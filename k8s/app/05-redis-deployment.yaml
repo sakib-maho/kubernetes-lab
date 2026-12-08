@@ -24,6 +24,13 @@ spec:
           ports:
             - name: redis
               containerPort: 6379
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
           startupProbe:
             exec:
               command: ["redis-cli", "ping"]

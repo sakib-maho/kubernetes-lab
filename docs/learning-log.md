@@ -196,3 +196,38 @@ Verified on 2026-12-08 (Asia/Tokyo):
 
 - First script version counted restarts across all API Pods, so a previous test's restarted Pod gave a false pass. It now tracks only Pods whose `pod-template-hash` was absent before the patch.
 - During rollout, readiness probe warnings (`connection refused`) appear while a container restarts; these are expected.
+
+## Phase 6 — Resources and autoscaling
+
+### Concepts
+
+- Requests drive scheduling and HPA utilization; CPU limits throttle, memory limits kill.
+- Topology spread is evaluated only at scheduling time and, without `matchLabelKeys: [pod-template-hash]`, counts old-revision Pods during a rollout.
+- An HPA-managed Deployment must not set `spec.replicas` in its applied manifest.
+
+### Verified results
+
+Verified on 2026-12-08 (Asia/Tokyo):
+
+- Observed `rollout restart`: the new Pods were scheduled while old Pods were counted, then the old Pods terminated, leaving both API Pods on `kubernetes-lab-worker`. After adding `matchLabelKeys`, the replicas were on different workers (see the unverified-cause note below).
+- Metrics Server v0.9.1 (with `--kubelet-insecure-tls`) made `v1beta1.metrics.k8s.io` Available; `kubectl top nodes` and `top pods` returned data.
+- Applying the manifests kept the Deployment at 2 replicas (sampled once per second during deploy) and the HPA reported `ScalingActive=True`.
+- Load test, two runs: with 12 busybox workers hitting `/health/ready`, CPU reached about 346% of request; the HPA scaled 2 → 4 → 5 and later back 5 → 4 → 3 → 2 after load stopped (about 3.5 minutes with a 60 s scale-down window). All new replicas became ready endpoints, spread across both workers. Failed requests: 0 of 3934 (first run), 0 of 6258 (second run).
+- HPA events showed `SuccessfulRescale` for each step.
+- A 100m-limited busy loop showed `nr_throttled` equal to or near `nr_periods` in `cpu.stat` while `kubectl top` reported 100m and the Pod stayed running.
+- A 48Mi-limited Pod allocating 200Mi ended with `reason=OOMKilled exitCode=137`.
+- `verify-health.sh`, unit tests and `verify-app.sh` still passed with the HPA; the PostgreSQL PVC UID was unchanged.
+
+### Failures and solutions
+
+- The installed kubectl rejects `kubectl run --requests`; the load Pod runs without explicit resources.
+- A first `FailedComputeMetricsReplicas` event ("did not receive metrics for targeted pods") appeared before metrics were scraped for new Pods; it cleared on its own.
+- Test-script bugs fixed: HPA utilization printed as `cpu:` (awk column), an empty error file made `wc` fail, and the replica check matched Redis's `replicas`.
+
+### Unverified-cause note
+
+I confirmed the sequence (old Pods present at placement, both new Pods ended on one worker) by observation; the claim that the scheduler counted the old Pods is inferred from the constraint semantics, not from scheduler logs. The fix was confirmed by outcome.
+
+### Phase 6 review follow-up
+
+Verified on 2026-12-08 (Asia/Tokyo): `load-test-hpa.sh` now fails on any failed request and re-runs `deploy-app.sh` while scaled up; a run kept 5 replicas across the redeploy (5 → 5) with 0 of 4826 requests failed. Server-side dry-run of `k8s/app` passed. `cleanup-app.sh` now deletes the HPA; that change was syntax-checked only, not executed. jq is documented as a prerequisite.

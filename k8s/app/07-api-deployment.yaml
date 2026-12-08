@@ -7,7 +7,6 @@ metadata:
     app.kubernetes.io/name: api
     app.kubernetes.io/part-of: kubernetes-lab
 spec:
-  replicas: 2
   selector:
     matchLabels:
       app.kubernetes.io/name: api
@@ -22,6 +21,8 @@ spec:
           topologyKey: kubernetes.io/hostname
           whenUnsatisfiable: DoNotSchedule
           nodeTaintsPolicy: Honor
+          matchLabelKeys:
+            - pod-template-hash
           labelSelector:
             matchLabels:
               app.kubernetes.io/name: api
@@ -32,6 +33,13 @@ spec:
           ports:
             - name: http
               containerPort: 8000
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
           startupProbe:
             httpGet:
               path: /health/live
