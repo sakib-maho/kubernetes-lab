@@ -7,7 +7,7 @@ Each phase is implemented, verified, documented, committed, and pushed independe
 3. **Core workload practice — complete** — inspect Pods, Deployments, Services, and ConfigMaps; practice scaling, scheduling, self-healing, DNS, and debugging commands.
 4. **Application deployment — complete** — deploy FastAPI, PostgreSQL, and Redis; verify DNS, storage persistence, EndpointSlices, and application connectivity.
 5. **Health management — complete** — startup, readiness, and liveness probes.
-6. **Resources and scaling** — requests, limits, Metrics Server, and HPA.
+6. **Resources and scaling — complete** — requests, limits, Metrics Server, and HPA.
 7. **Traffic and configuration** — Ingress, Secrets, and internal DNS.
 8. **Release operations** — rolling updates, failed deployments, and rollbacks.
 9. **Helm packaging** — reusable, validated application chart.

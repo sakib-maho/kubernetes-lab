@@ -35,7 +35,7 @@ flowchart TB
     Postgres --> PVC[(PersistentVolumeClaim)]
 ```
 
-Startup, readiness, and liveness probes are described in [docs/health-management.md](docs/health-management.md). Ingress, autoscaling, and Helm are intentionally deferred to their scheduled phases.
+Startup, readiness, and liveness probes are described in [docs/health-management.md](docs/health-management.md). Resource limits, Metrics Server, and the API HPA are described in [docs/resources-autoscaling.md](docs/resources-autoscaling.md). Ingress and Helm are intentionally deferred to their scheduled phases.
 
 ## Prerequisites
 
@@ -149,7 +149,7 @@ Planned for the packaging phase. The chart will live under `helm/`.
 
 - `/health/live` reports whether the application process can serve requests.
 - `/health/ready` checks PostgreSQL and Redis before accepting traffic.
-- Resource requests, limits, Metrics Server, and HPA are introduced in the autoscaling phase.
+- Resource requests/limits, Metrics Server, and an HPA (2–5 API replicas, 50% CPU) are in place; run `./scripts/install-metrics-server.sh`, `./scripts/load-test-hpa.sh`, and `./scripts/verify-resources.sh`.
 
 ## CI/CD
 
