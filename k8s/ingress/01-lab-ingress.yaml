@@ -1,0 +1,31 @@
+# Host- and path-based routing. TLS Secret lab-tls is generated locally and
+# never committed (see scripts/generate-tls.sh).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: lab-app
+  namespace: kubernetes-lab
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [app.kubernetes.local, api.kubernetes.local]
+      secretName: lab-tls
+  rules:
+    - host: app.kubernetes.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: {service: {name: api, port: {name: http}}}
+    - host: api.kubernetes.local
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend: {service: {name: api, port: {name: http}}}
+          - path: /docs
+            pathType: Prefix
+            backend: {service: {name: api, port: {name: http}}}
+          - path: /openapi.json
+            pathType: Exact
+            backend: {service: {name: api, port: {name: http}}}
