@@ -11,7 +11,7 @@ flowchart TB
     API -->|readiness only| Redis[(Redis)]
     Kubelet -->|exec pg_isready| PG
     Kubelet -->|exec redis-cli ping| Redis
-    API -.Ready condition.-> Slice[EndpointSlice api]
+    API -.Ready condition.-> Slice[EndpointSlice api endpoint ready=true/false]
     Slice --> Service[Service api]
     Kubelet -.failed liveness or startup.-> Restart[container restart]
 ```
@@ -19,7 +19,7 @@ flowchart TB
 | Probe | Question | On failure |
 | --- | --- | --- |
 | Startup | Has the process finished starting? Disables liveness/readiness until it passes. | Container restarted after `failureThreshold` failures |
-| Readiness | Should this Pod receive traffic? | Pod removed from EndpointSlice; no restart |
+| Readiness | Should this Pod receive traffic? | Endpoint `ready` condition becomes false, so Services stop routing to it; no restart |
 | Liveness | Is the process stuck? | Container restarted |
 
 ## Configuration

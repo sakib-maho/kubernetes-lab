@@ -12,14 +12,32 @@ readonly API_SELECTOR="app.kubernetes.io/name=api"
 k() { kubectl --context "${CONTEXT}" --namespace "${NAMESPACE}" "$@"; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
+restore_failures=()
+try_restore() { # <description> <command...>
+  local description="$1"
+  shift
+  if ! "$@" >/dev/null; then
+    restore_failures+=("${description}")
+    echo "RESTORE FAILED: ${description}" >&2
+  fi
+}
+
 restore() {
+  local original_status=$?
+  trap - EXIT
+  set +e
   echo "Restoring workloads from manifests..."
-  k apply -k "${REPOSITORY_ROOT}/k8s/app" >/dev/null || true
-  k scale statefulset/postgres --replicas=1 >/dev/null || true
-  k scale deployment/redis --replicas=1 >/dev/null || true
-  k rollout status statefulset/postgres --timeout=180s || true
-  k rollout status deployment/redis --timeout=120s || true
-  k rollout status deployment/api --timeout=180s || true
+  try_restore "apply manifests" k apply -k "${REPOSITORY_ROOT}/k8s/app"
+  try_restore "scale postgres to 1" k scale statefulset/postgres --replicas=1
+  try_restore "scale redis to 1" k scale deployment/redis --replicas=1
+  try_restore "postgres rollout" k rollout status statefulset/postgres --timeout=180s
+  try_restore "redis rollout" k rollout status deployment/redis --timeout=120s
+  try_restore "api rollout" k rollout status deployment/api --timeout=180s
+  if ((${#restore_failures[@]} > 0)); then
+    echo "Restoration incomplete: ${restore_failures[*]}. Re-run ./scripts/deploy-app.sh and inspect the workloads." >&2
+    ((original_status != 0)) || original_status=1
+  fi
+  exit "${original_status}"
 }
 trap restore EXIT
 
@@ -70,7 +88,7 @@ outage() { # <kind/name> <label>
   echo "== ${label} outage =="
   before="$(api_restarts)"
   k scale "${target}" --replicas=0 >/dev/null
-  wait_until 90 "API Pods unready and removed from EndpointSlice" no_api_ready
+  wait_until 90 "API Pods unready and EndpointSlice endpoints ready=false" no_api_ready
   sleep 15 # Several probe periods: containers must stay running, not restart.
   after="$(api_restarts)"
   [[ "${before}" == "${after}" ]] || fail "API restarts changed ${before} -> ${after} during ${label} outage"
@@ -83,13 +101,13 @@ outage() { # <kind/name> <label>
   [[ "${before}" == "${after}" ]] || fail "API restarts changed ${before} -> ${after} after ${label} recovery"
 }
 
-probe_failure() { # <label> <json-patch> <expect-new-pod-ready: yes|no>
-  local label="$1" patch="$2" expect_ready="$3"
+induce_probe_failure() { # <label> <json-patch> <new-pod-outcome: ready|never-ready>
+  local label="$1" patch="$2" outcome="$3"
   echo "== ${label} =="
   BASELINE_HASH="$(k get pods -l "${API_SELECTOR}" -o jsonpath='{range .items[*]}{.metadata.labels.pod-template-hash}{" "}{end}')"
   k patch deployment/api --type=json -p "${patch}" >/dev/null
   wait_until 150 "${label}: new Pod container restarted by kubelet" new_pod_restarted
-  if [[ "${expect_ready}" == "no" ]]; then
+  if [[ "${outcome}" == "never-ready" ]]; then
     ! new_pod_ever_ready || fail "${label}: new Pod unexpectedly became Ready"
     [[ "$(api_endpoints_ready)" -ge 2 ]] || fail "${label}: old Pods stopped serving"
     echo "ok: new Pod never Ready; old Pods kept serving ($(api_endpoints_ready) ready endpoints)"
@@ -118,9 +136,9 @@ echo "ok: startup, readiness and liveness probes configured on api, redis, postg
 outage statefulset/postgres PostgreSQL
 outage deployment/redis Redis
 
-probe_failure "liveness failure" '[{"op":"replace","path":"/spec/template/spec/containers/0/livenessProbe/httpGet/path","value":"/health/missing"},{"op":"replace","path":"/spec/template/spec/containers/0/livenessProbe/periodSeconds","value":2},{"op":"replace","path":"/spec/template/spec/containers/0/livenessProbe/failureThreshold","value":2}]' yes
+induce_probe_failure "liveness failure" '[{"op":"replace","path":"/spec/template/spec/containers/0/livenessProbe/httpGet/path","value":"/health/missing"},{"op":"replace","path":"/spec/template/spec/containers/0/livenessProbe/periodSeconds","value":2},{"op":"replace","path":"/spec/template/spec/containers/0/livenessProbe/failureThreshold","value":2}]' ready
 
-probe_failure "startup probe failure" '[{"op":"replace","path":"/spec/template/spec/containers/0/startupProbe/httpGet/path","value":"/health/missing"},{"op":"replace","path":"/spec/template/spec/containers/0/startupProbe/failureThreshold","value":2}]' no
+induce_probe_failure "startup probe failure" '[{"op":"replace","path":"/spec/template/spec/containers/0/startupProbe/httpGet/path","value":"/health/missing"},{"op":"replace","path":"/spec/template/spec/containers/0/startupProbe/failureThreshold","value":2}]' never-ready
 
 echo "== Final state =="
 k get pods -o wide

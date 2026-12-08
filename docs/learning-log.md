@@ -168,7 +168,7 @@ The dynamically provisioned volume is local to this disposable kind cluster and 
 
 ### Concepts
 
-- Startup probes gate the other probes; readiness controls EndpointSlice membership; liveness controls container restarts.
+- Startup probes gate the other probes; readiness controls each EndpointSlice endpoint's `ready` condition (unready endpoints stay listed with `ready=false`); liveness controls container restarts.
 - API liveness is dependency-free, so a PostgreSQL or Redis outage causes unreadiness rather than restarts.
 
 ### Commands
@@ -185,7 +185,7 @@ kubectl -n kubernetes-lab get events --sort-by=.lastTimestamp
 Verified on 2026-12-08 (Asia/Tokyo):
 
 - Server-side dry-run accepted the manifests; `./scripts/verify-health.sh` completed with "Health verification passed." and the 4 unit tests passed.
-- Scaling PostgreSQL to zero made both API Pods `READY=false` and emptied the `api` EndpointSlice ready set, with API restart count unchanged at 0; restoring PostgreSQL returned both Pods and endpoints to ready without restarts.
+- Scaling PostgreSQL to zero made both API Pods `READY=false` and left zero endpoints with `ready=true` in the `api` EndpointSlice, with API restart count unchanged at 0; restoring PostgreSQL returned both Pods and endpoints to ready without restarts.
 - The same held separately for Redis.
 - A liveness path forced to 404 produced `Liveness probe failed ... 404`, `Container api failed liveness probe, will be restarted`, and a restart count of 1 on the new Pod.
 - A startup path forced to 404 produced `Container api failed startup probe, will be restarted`; the new Pod never became Ready while the two old Pods kept two ready endpoints.
