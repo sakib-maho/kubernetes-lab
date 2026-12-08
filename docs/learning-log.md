@@ -119,3 +119,47 @@ Verified on 2026-12-07 (Asia/Tokyo):
 - The standalone Pod and temporary Service-check Pod were deleted. The standalone Pod did not recover because it had no owning controller.
 
 Pod and Service IPs are ephemeral evidence, not configuration; later runs may produce different addresses.
+
+## Phase 4 — Full application deployment
+
+### Concepts
+
+- A Deployment is appropriate for interchangeable stateless replicas such as FastAPI and this non-persistent Redis exercise. A StatefulSet gives PostgreSQL a stable identity and stable claim association.
+- A PersistentVolumeClaim requests storage. The kind `standard` StorageClass dynamically created a PersistentVolume backed by local-path storage on a kind node.
+- Services decouple stable names from changing Pod IPs. FastAPI connects to `postgres:5432` and `redis:6379` inside the namespace.
+- ConfigMaps hold non-sensitive settings. The database password and connection URL are generated locally into an ignored file and become a Kubernetes Secret during Kustomize rendering.
+
+### Commands practiced
+
+```bash
+./scripts/build-app-image.sh
+./scripts/generate-app-secret.sh
+./scripts/deploy-app.sh
+./scripts/verify-app.sh
+./scripts/verify-postgres-persistence.sh
+kubectl --context kind-kubernetes-lab --namespace kubernetes-lab get pods,services,pvc -o wide
+kubectl --context kind-kubernetes-lab --namespace kubernetes-lab get endpointslices -o wide
+kubectl --context kind-kubernetes-lab --namespace kubernetes-lab port-forward service/api 18000:8000
+```
+
+### Verified results
+
+Verified on 2026-12-08 (Asia/Tokyo):
+
+- Built `kubernetes-lab-app:0.1.0` and loaded it into all three kind nodes without a registry.
+- PostgreSQL 17.7 ran as `postgres-0`; its `postgres-data-postgres-0` claim was Bound with 1 Gi capacity and `ReadWriteOnce` access.
+- Redis 8.2.3 ran as one Deployment replica.
+- Two FastAPI replicas ran on different worker nodes and exposed two ready EndpointSlice addresses.
+- The application readiness response reported both database and cache connected. `/api/database` returned `lab` and `/api/visits` incremented.
+- Port-forward verification returned the frontend title, liveness, readiness, database, and Redis counter responses.
+- A test row stored in PostgreSQL remained `survived-pod-restart` after deleting and recreating `postgres-0`; the PVC identity was unchanged.
+- Calling `/api/visits` directly through the first and second FastAPI Pods returned consecutive counts `3` and `4`, proving shared Redis state.
+
+### Failures and solutions
+
+- BusyBox `nslookup api` resolved the namespace-qualified Service but exited nonzero after other search suffixes returned NXDOMAIN. Querying `api.kubernetes-lab.svc.cluster.local` made the verification deterministic.
+- A zsh endpoint loop used `path` as its variable name, overwriting zsh's special command-search array. Renaming it to `endpoint` restored command lookup.
+
+### kind storage limitation
+
+The dynamically provisioned volume is local to this disposable kind cluster and node. Pod replacement preserves data, but deleting the PVC, node container, or cluster can remove it. This setup does not provide backups, replication, availability-zone resilience, or production-grade disaster recovery.
