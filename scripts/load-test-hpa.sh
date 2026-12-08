@@ -76,6 +76,15 @@ errors="$(k exec "${LOAD_POD}" -- sh -c 'if [ -f /tmp/errors ]; then wc -l < /tm
 total="$(k exec "${LOAD_POD}" -- sh -c 'wc -l < /tmp/count')"
 echo "Requests during scale-up: total=${total} failed=${errors}"
 ((total > 0)) || fail "load generator sent no requests"
+((errors == 0)) || fail "${errors} of ${total} requests failed during scale-up"
+
+echo "Redeploying while scaled above the minimum..."
+before_replicas="$(k get deployment api -o jsonpath='{.spec.replicas}')"
+((before_replicas > 2)) || fail "expected more than 2 replicas before redeploy, found ${before_replicas}"
+"$(dirname "${BASH_SOURCE[0]}")/deploy-app.sh" >/dev/null
+after_replicas="$(k get deployment api -o jsonpath='{.spec.replicas}')"
+((after_replicas >= before_replicas)) || fail "redeploy reset replicas ${before_replicas} -> ${after_replicas}"
+echo "ok: redeploy kept HPA-managed replicas (${before_replicas} -> ${after_replicas})"
 
 echo "Stopping load..."
 cleanup

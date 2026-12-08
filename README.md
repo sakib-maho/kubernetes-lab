@@ -43,11 +43,12 @@ Startup, readiness, and liveness probes are described in [docs/health-management
 - Docker Desktop
 - Python 3.11 or newer
 - Git
+- jq (used by `deploy-app.sh`)
 
 Install the local Kubernetes tools with Homebrew:
 
 ```bash
-brew install kubernetes-cli kind helm
+brew install kubernetes-cli kind helm jq
 ```
 
 The checked-in kind node image runs Kubernetes 1.37.0. Keep `kubectl` within one minor version of the cluster API server.

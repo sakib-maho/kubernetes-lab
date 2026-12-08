@@ -76,4 +76,4 @@ To confirm both API replicas share Redis, execute one local request in each Pod 
 ./scripts/cleanup-app.sh
 ```
 
-Cleanup removes only the named application Deployments, StatefulSet, Services, ConfigMap, and Secret. It preserves the shared namespace, local Secret input, and PostgreSQL PVC. Removing persistent data requires a separate, explicit PVC deletion.
+Cleanup removes only the named application HorizontalPodAutoscaler, Deployments, StatefulSet, Services, ConfigMap, and Secret. It preserves the shared namespace, local Secret input, and PostgreSQL PVC. Removing persistent data requires a separate, explicit PVC deletion.

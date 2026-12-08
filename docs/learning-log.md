@@ -227,3 +227,7 @@ Verified on 2026-12-08 (Asia/Tokyo):
 ### Unverified-cause note
 
 I confirmed the sequence (old Pods present at placement, both new Pods ended on one worker) by observation; the claim that the scheduler counted the old Pods is inferred from the constraint semantics, not from scheduler logs. The fix was confirmed by outcome.
+
+### Phase 6 review follow-up
+
+Verified on 2026-12-08 (Asia/Tokyo): `load-test-hpa.sh` now fails on any failed request and re-runs `deploy-app.sh` while scaled up; a run kept 5 replicas across the redeploy (5 → 5) with 0 of 4826 requests failed. Server-side dry-run of `k8s/app` passed. `cleanup-app.sh` now deletes the HPA; that change was syntax-checked only, not executed. jq is documented as a prerequisite.

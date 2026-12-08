@@ -5,6 +5,8 @@ readonly CONTEXT="kind-kubernetes-lab"
 readonly NAMESPACE="kubernetes-lab"
 
 kubectl --context "${CONTEXT}" --namespace "${NAMESPACE}" \
+  delete hpa api --ignore-not-found
+kubectl --context "${CONTEXT}" --namespace "${NAMESPACE}" \
   delete deployment api redis --ignore-not-found
 kubectl --context "${CONTEXT}" --namespace "${NAMESPACE}" \
   delete statefulset postgres --ignore-not-found
