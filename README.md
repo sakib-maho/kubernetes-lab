@@ -35,7 +35,7 @@ flowchart TB
     Postgres --> PVC[(PersistentVolumeClaim)]
 ```
 
-Ingress, advanced probes, autoscaling, and Helm are intentionally deferred to their scheduled phases.
+Startup, readiness, and liveness probes are described in [docs/health-management.md](docs/health-management.md). Ingress, autoscaling, and Helm are intentionally deferred to their scheduled phases.
 
 ## Prerequisites
 
@@ -162,6 +162,7 @@ Planned for the deployment operations phase and documented with verified command
 ## Troubleshooting
 
 - `Cannot connect to the Docker daemon`: start Docker Desktop and wait for `docker info` to succeed.
+- Run `./scripts/verify-health.sh` to simulate dependency outages and probe failures with automatic restoration.
 - Readiness returns `503`: inspect PostgreSQL and Redis health and confirm their connection URLs.
 - Port `8000` is busy: stop the conflicting process or change the Compose port mapping.
 
