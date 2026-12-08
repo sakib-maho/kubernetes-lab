@@ -320,3 +320,21 @@ Verified with `./scripts/verify-helm.sh` (Helm v4.3.3, one full passing run afte
 ### Process notes
 
 - PR #8 was merged before its review fixes were committed (my commit/push chain short-circuited); the fixes went in as PR #9, so this Helm work is PR #10, not #9.
+
+## Phase 10: CI/CD
+
+Workflow `.github/workflows/ci.yml` on free GitHub-hosted `ubuntu-24.04` runners. Results from real runs on PR #11:
+
+- Green PR run [48071828399](https://github.com/sakib-maho/kubernetes-lab/actions/runs/48071828399): Static checks 25 s, Integration (kind) 13 min 45 s, failure exercises skipped (by design on PRs).
+- Green manual dispatch with `failure_exercises=true` [48071831266](https://github.com/sakib-maho/kubernetes-lab/actions/runs/48071831266): Static 24 s, Integration 13 min 14 s, Failure exercises 14 min 20 s.
+- Pre-PR review fixes (PR #10) were verified on the real runner too: all-worker image checks, strict release-record scan.
+
+Failures CI exposed and fixed (none reproduced on the local Mac):
+- `grep -q` on a pipe under `pipefail` made the worker image check fail intermittently (SIGPIPE); output is now captured first.
+- `rollout status` immediately after `rollout undo` saw the stale `ProgressDeadlineExceeded` condition and failed; `rollback.sh` now retries within a 150 s bound.
+- `verify-resources.sh` asserted HPA `ScalingActive` right after `verify-health` recreated Pods (no metrics yet); it now waits up to 120 s.
+- `verify-security.sh` used a hard-coded `kubernetes-lab-app:0.1.0` image that CI never builds; it now uses the running API image.
+
+Verified locally: `ci-diagnostics.sh` against the live cluster redacted 2 secret values across 16 files and the generated PostgreSQL password appeared in none of them. The upload path itself ran in the earlier failing runs (artifact step succeeded) but I did not download and inspect a CI artifact.
+
+Limitations: runner timing varies and timing-sensitive checks may flake (three of the four fixes above were such races); Kubernetes compatibility is tested on 1.37.0 only; images are never pushed to a registry; Traefik and its images are pulled from public registries at run time; no required-status-check or branch-protection settings were changed; `shellcheck` runs at `--severity=error` only.
