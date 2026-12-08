@@ -1,5 +1,7 @@
 # Kubernetes Lab
 
+[![CI](https://github.com/sakib-maho/kubernetes-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/sakib-maho/kubernetes-lab/actions/workflows/ci.yml)
+
 A portfolio-ready, hands-on Kubernetes learning project built around a deliberately small FastAPI workload. The application exists to make Kubernetes concepts observable without turning application development into the main project.
 
 ## Technology stack
@@ -170,7 +172,16 @@ flowchart LR
 
 ## CI/CD
 
-Planned: GitHub Actions will test the app, build its image, create an ephemeral kind cluster, deploy the workload, and run smoke tests.
+GitHub Actions ([`ci.yml`](.github/workflows/ci.yml), details in [docs/ci-cd.md](docs/ci-cd.md)) runs on pull requests, pushes to `main` and manual dispatch with a read-only token, SHA-pinned actions and bounded timeouts. Failure exercises (outages, load, OOM) run only on `main` pushes or manual dispatch.
+
+```mermaid
+flowchart LR
+    Trigger[PR / push main / dispatch] --> Static[Static: pytest, shellcheck, helm lint + schema]
+    Static --> Int[Integration: ephemeral kind cluster]
+    Int --> Steps[Kustomize deploy, Metrics Server, Ingress, NetworkPolicy, release + rollback, isolated Helm + helm test]
+    Static --> Exer[Failure exercises: main / manual only]
+    Int -. on failure .-> Diag[Sanitized diagnostics artifact]
+```
 
 ## Rolling updates and rollback
 
