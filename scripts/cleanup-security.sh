@@ -8,11 +8,12 @@ kubectl --context "${CONTEXT}" delete namespace security-demo --ignore-not-found
 kubectl --context "${CONTEXT}" -n "${NAMESPACE}" delete pod netpol-probe --ignore-not-found
 for flag in "$@"; do
   case "${flag}" in
-    --policies) kubectl --context "${CONTEXT}" -n "${NAMESPACE}" delete networkpolicy postgres-allow-api-only redis-allow-api-only --ignore-not-found ;;
+    --policies) kubectl --context "${CONTEXT}" -n "${NAMESPACE}" delete networkpolicy/postgres-allow-api-only networkpolicy/redis-allow-api-only --ignore-not-found ;;
     --ingress)
-      kubectl --context "${CONTEXT}" -n "${NAMESPACE}" delete ingress lab-app secret/lab-tls --ignore-not-found
+      kubectl --context "${CONTEXT}" -n "${NAMESPACE}" delete ingress/lab-app secret/lab-tls --ignore-not-found
       kubectl --context "${CONTEXT}" delete namespace traefik --ignore-not-found --wait=true
-      kubectl --context "${CONTEXT}" delete clusterrole,clusterrolebinding traefik-ingress-controller ingressclass/traefik --ignore-not-found ;;
+      kubectl --context "${CONTEXT}" delete clusterrole/traefik-ingress-controller clusterrolebinding/traefik-ingress-controller ingressclass/traefik --ignore-not-found
+      kubectl --context "${CONTEXT}" -n "${NAMESPACE}" delete role/traefik-ingress-controller rolebinding/traefik-ingress-controller --ignore-not-found ;;
     *) echo "Unknown flag ${flag}" >&2; exit 1 ;;
   esac
 done

@@ -162,11 +162,23 @@ spec:
   restartPolicy: Never
   containers:
     - name: c
-      image: busybox:1.36.1
+      image: kubernetes-lab-app:0.1.0
+      imagePullPolicy: IfNotPresent
       command: ["sleep", "300"]
 YAML
   d wait --for=condition=Ready pod/rbac-client --timeout=90s >/dev/null
-  status() { d exec rbac-client -- sh -c "wget -S -q -O /dev/null --no-check-certificate --header \"Authorization: Bearer \$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)\" https://kubernetes.default.svc/api/v1/namespaces/$1 2>&1 | awk '/HTTP\\//{print \$2; exit}'"; }
+  # TLS is verified against the CA certificate mounted with the ServiceAccount token.
+  status() { d exec rbac-client -- python -c "
+import ssl, urllib.request, urllib.error
+base = '/var/run/secrets/kubernetes.io/serviceaccount/'
+ctx = ssl.create_default_context(cafile=base + 'ca.crt')
+req = urllib.request.Request('https://kubernetes.default.svc/api/v1/namespaces/$1',
+    headers={'Authorization': 'Bearer ' + open(base + 'token').read()})
+try:
+    print(urllib.request.urlopen(req, context=ctx, timeout=5).status)
+except urllib.error.HTTPError as e:
+    print(e.code)
+"; }
   [[ "$(status "${DEMO}/pods")" == "200" ]] || fail "token could not list pods"
   echo "ok: token lists pods in ${DEMO} -> 200"
   [[ "$(status "${DEMO}/secrets")" == "403" ]] || fail "token could read secrets"
