@@ -187,6 +187,10 @@ flowchart LR
 
 Rolling updates with `maxUnavailable: 0` kept ready endpoints at 2 or more and showed no failed requests in a 5 req/s sample (this sampler cannot prove zero downtime). Failed-rollout handling and `kubectl rollout undo` are implemented; run `./scripts/build-app-image.sh 0.3.0` then `./scripts/verify-release.sh`. See [docs/release-management.md](docs/release-management.md).
 
+## Troubleshooting exercises
+
+`./scripts/troubleshoot.sh` reproduces, diagnoses, fixes and verifies nine failures in a disposable namespace (CrashLoopBackOff, Pending from insufficient resources, Service selector/targetPort, DNS, missing ConfigMap/Secret, PVC binding, cordon/drain/uncordon, PodDisruptionBudget, stateless recovery after a worker stops). PostgreSQL's node is never disturbed. See the [runbook and symptom-to-command table](docs/troubleshooting.md). The exercises run in CI only on `main` pushes and manual dispatch.
+
 ## Troubleshooting
 
 - `Cannot connect to the Docker daemon`: start Docker Desktop and wait for `docker info` to succeed.
