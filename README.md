@@ -43,7 +43,7 @@ flowchart LR
     APIService --> Data
 ```
 
-Startup, readiness, and liveness probes are described in [docs/health-management.md](docs/health-management.md). Resource limits, Metrics Server, and the API HPA are described in [docs/resources-autoscaling.md](docs/resources-autoscaling.md). Ingress, TLS, RBAC and NetworkPolicy are described in [docs/ingress-security.md](docs/ingress-security.md). Rolling updates and rollback are described in [docs/release-management.md](docs/release-management.md). Helm and CI/CD are intentionally deferred to their scheduled phases.
+Startup, readiness, and liveness probes are described in [docs/health-management.md](docs/health-management.md). Resource limits, Metrics Server, and the API HPA are described in [docs/resources-autoscaling.md](docs/resources-autoscaling.md). Ingress, TLS, RBAC and NetworkPolicy are described in [docs/ingress-security.md](docs/ingress-security.md). Rolling updates and rollback are described in [docs/release-management.md](docs/release-management.md). Helm packaging is described in [docs/helm-packaging.md](docs/helm-packaging.md). CI/CD is deferred to its scheduled phase.
 
 ## Prerequisites
 
@@ -152,7 +152,15 @@ Open `http://127.0.0.1:18000`. Run `./scripts/verify-postgres-persistence.sh` to
 
 ## Helm
 
-Planned for the packaging phase. The chart will live under `helm/`.
+The chart in `helm/kubernetes-lab` packages the application (FastAPI, PostgreSQL, Redis, HPA, probes, resources, optional Ingress, NetworkPolicies). Credentials are referenced by Secret name only. Traefik and Metrics Server stay separate, and the Kustomize-managed `kubernetes-lab` namespace is not adopted. Details: [docs/helm-packaging.md](docs/helm-packaging.md); verify with `./scripts/verify-helm.sh` and remove test resources with `./scripts/cleanup-helm.sh`.
+
+```mermaid
+flowchart LR
+    Kustomize[Kustomize scripts] --> Lab[namespace kubernetes-lab - original app]
+    Helm[helm install lab] --> Test[namespace helm-test - disposable release]
+    Secret[(existing Secret lab-db)] -. referenced by name .-> Test
+    Test --> PVC[(StatefulSet PVC - kept on uninstall)]
+```
 
 ## Health checks and autoscaling
 
