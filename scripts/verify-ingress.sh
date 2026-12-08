@@ -8,7 +8,7 @@ readonly HTTP_PORT=18080 HTTPS_PORT=18443
 readonly APP=app.kubernetes.local API=api.kubernetes.local
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
-[[ -f "${CERT}" ]] || fail "missing TLS certificate; run ./scripts/install-ingress.sh"
+"${SCRIPT_DIR}/generate-tls.sh" --validate-only >/dev/null || fail "TLS certificate missing or invalid; run ./scripts/generate-tls.sh"
 [[ "$(kubectl --context "${CONTEXT}" -n traefik get svc traefik -o jsonpath='{.spec.type}')" == "ClusterIP" ]] \
   || fail "Traefik Service must stay ClusterIP (no external exposure)"
 
