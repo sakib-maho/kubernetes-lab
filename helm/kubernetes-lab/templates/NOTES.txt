@@ -1,0 +1,25 @@
+{{ .Chart.Name }} {{ .Chart.Version }} (app {{ include "kl.imageTag" . }}) installed as release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
+
+Credentials come from the existing Secret "{{ include "kl.secret" . }}" (not managed by this chart).
+
+Try it:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "kl.fullname" . }}-api 8000:8000
+  curl localhost:8000/health/ready
+{{- if .Values.autoscaling.enabled }}
+
+Replicas are owned by the HPA ({{ .Values.autoscaling.minReplicas }}-{{ .Values.autoscaling.maxReplicas }}); do not set api.replicas.
+{{- end }}
+
+{{- if not .Values.postgres.persistence.enabled }}
+
+PostgreSQL uses an emptyDir: data is lost whenever its Pod is replaced.
+{{- else if eq .Values.postgres.persistence.whenDeleted "Delete" }}
+
+PostgreSQL's PVC is DELETED with the StatefulSet on "helm uninstall" (persistence.whenDeleted=Delete); its data is lost.
+{{- else }}
+
+PostgreSQL's PVC is kept after "helm uninstall" (persistence.whenDeleted=Retain); delete it manually when no longer needed.
+{{- end }}
+{{- if .Values.ingress.enabled }}
+The Ingress needs a controller that watches this namespace (the lab's Traefik only watches "kubernetes-lab").
+{{- end }}

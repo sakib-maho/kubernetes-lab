@@ -1,0 +1,67 @@
+nameOverride: ""
+fullnameOverride: ""
+
+# REQUIRED. Name of an existing Secret in the release namespace with the keys
+# POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD and DATABASE_URL.
+# DATABASE_URL must point at the chart's PostgreSQL Service: <fullname>-postgres.
+# The chart never creates or stores credentials.
+existingSecret: ""
+
+image:
+  repository: kubernetes-lab-app
+  tag: ""            # empty = Chart appVersion
+  pullPolicy: IfNotPresent
+
+config:
+  appName: "Kubernetes Lab"
+  environment: "local-kind"
+
+api:
+  replicas: 2        # used only when autoscaling.enabled=false
+  progressDeadlineSeconds: 90
+  revisionHistoryLimit: 5
+  minReadySeconds: 5
+  maxSurge: 1
+  maxUnavailable: 0
+  preStopSleepSeconds: 8
+  terminationGracePeriodSeconds: 30
+  spreadAcrossNodes: true
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+
+autoscaling:         # when enabled the HPA owns replicas; the Deployment omits spec.replicas
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 50
+
+postgres:
+  image: postgres:17.7-alpine
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: 500m, memory: 512Mi}
+  persistence:
+    enabled: true
+    size: 1Gi
+    storageClass: standard
+    # Whether the StatefulSet deletes its PVC when the release is uninstalled.
+    # "Retain" keeps data after `helm uninstall` (default; Helm never owns the PVC).
+    whenDeleted: Retain
+
+redis:
+  image: redis:8.2.3-alpine
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 200m, memory: 128Mi}
+
+ingress:
+  enabled: false
+  className: traefik
+  hosts: []          # e.g. [helm.kubernetes.local]
+  tls:
+    enabled: false
+    secretName: ""   # existing TLS Secret; never stored in values
+
+networkPolicy:
+  enabled: true      # only API Pods of this release may reach PostgreSQL and Redis

@@ -1,0 +1,9 @@
+apiVersion: v2
+name: kubernetes-lab
+description: FastAPI + PostgreSQL + Redis learning application (Traefik and Metrics Server are managed separately).
+type: application
+# Chart version changes when templates/values change; appVersion is the application image version.
+version: 0.1.0
+appVersion: "0.2.0"
+# Declared minimum, NOT tested: CI and local runs only cover the kind node version in docs/helm-packaging.md.
+kubeVersion: ">=1.30.0-0"

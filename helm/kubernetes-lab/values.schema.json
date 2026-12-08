@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["existingSecret", "image", "api", "autoscaling", "postgres", "redis", "ingress", "networkPolicy"],
+  "properties": {
+    "nameOverride": {"type": "string"},
+    "fullnameOverride": {"type": "string"},
+    "existingSecret": {"type": "string", "description": "Existing Secret with DB credentials; never inline credentials"},
+    "image": {
+      "type": "object",
+      "required": ["repository", "pullPolicy"],
+      "properties": {
+        "repository": {"type": "string", "minLength": 1},
+        "tag": {"type": "string"},
+        "pullPolicy": {"enum": ["Always", "IfNotPresent", "Never"]}
+      }
+    },
+    "config": {"type": "object"},
+    "api": {
+      "type": "object",
+      "properties": {
+        "replicas": {"type": "integer", "minimum": 1},
+        "progressDeadlineSeconds": {"type": "integer", "minimum": 10},
+        "revisionHistoryLimit": {"type": "integer", "minimum": 0},
+        "minReadySeconds": {"type": "integer", "minimum": 0},
+        "maxSurge": {"type": "integer", "minimum": 0},
+        "maxUnavailable": {"type": "integer", "minimum": 0},
+        "preStopSleepSeconds": {"type": "integer", "minimum": 0, "maximum": 60},
+        "terminationGracePeriodSeconds": {"type": "integer", "minimum": 1},
+        "spreadAcrossNodes": {"type": "boolean"},
+        "resources": {"type": "object"}
+      }
+    },
+    "autoscaling": {
+      "type": "object",
+      "required": ["enabled"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "minReplicas": {"type": "integer", "minimum": 1},
+        "maxReplicas": {"type": "integer", "minimum": 1},
+        "targetCPUUtilizationPercentage": {"type": "integer", "minimum": 1, "maximum": 100}
+      }
+    },
+    "postgres": {
+      "type": "object",
+      "properties": {
+        "image": {"type": "string"},
+        "resources": {"type": "object"},
+        "persistence": {
+          "type": "object",
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "size": {"type": "string", "pattern": "^[0-9]+(Mi|Gi|Ti)$"},
+            "storageClass": {"type": "string"},
+            "whenDeleted": {"enum": ["Retain", "Delete"]}
+          }
+        }
+      }
+    },
+    "redis": {"type": "object", "properties": {"image": {"type": "string"}, "resources": {"type": "object"}}},
+    "ingress": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "className": {"type": "string"},
+        "hosts": {"type": "array", "items": {"type": "string"}},
+        "tls": {"type": "object", "properties": {"enabled": {"type": "boolean"}, "secretName": {"type": "string"}}}
+      }
+    },
+    "networkPolicy": {"type": "object", "properties": {"enabled": {"type": "boolean"}}}
+  }
+}

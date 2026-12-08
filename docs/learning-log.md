@@ -302,3 +302,21 @@ Verified on 2026-12-08 (Asia/Tokyo). The traffic loop sent about 5 sequential re
 - `verify-resources.sh` uses the image of the running API Deployment instead of `kubernetes-lab-app:0.1.0`.
 - `generate-tls.sh` refuses a `TLS_DIR` override unless `--validate-only`, so tests cannot change Secret `lab-tls` (resourceVersion unchanged at 55572 during these checks).
 - README no longer claims zero downtime.
+
+## Phase 9: Helm packaging
+
+Verified with `./scripts/verify-helm.sh` (Helm v4.3.3, one full passing run after fixing two script bugs: a pipefail/`grep -q` false failure and `test "$(cmd)"` evaluated only once).
+
+- Chart `helm/kubernetes-lab` 0.1.0 / appVersion 0.2.0 reuses the `k8s/app` settings. `helm lint`, `helm template`, `helm install --dry-run=server` and a server-side dry-run of the rendered manifests pass. The schema rejected an invalid `pullPolicy` and CPU target 500; a missing `existingSecret` is rejected with a message. `helm package` produced `kubernetes-lab-0.1.0.tgz`.
+- Isolation: namespace `helm-test` (labelled), Secret `lab-db` with random credentials, own PVC. `kubernetes-lab` PVC UID, `app-secrets` resourceVersion, API Deployment generation and Ingress resourceVersion were unchanged, and the original app has no Helm labels.
+- `helm test` passed: API, database and Redis endpoints return 200; a non-API Pod is refused by both data-tier NetworkPolicies (enforced by kindnet).
+- Secret handling: the password was absent from `helm get all`, values, and the stored release record; the chart renders no Secret.
+- In-cluster traffic (Service, about 5 req/s sampled, sequential): `helm upgrade` 0.2.0 → 0.3.0: 84 requests, 0 failed; `helm rollback 1`: 81 requests, 0 failed; failed upgrade (missing image tag) with `--rollback-on-failure`: release recovered to `deployed` (revision 5 "Rollback to 3"), 270 requests, 0 failed; failed upgrade without it: status `failed` after a 60 s timeout, `helm rollback 3` recovered, 273 requests, 0 failed. These counts are from one run; a sequential sampler cannot prove zero downtime.
+- HPA ownership: after `kubectl scale --replicas=3`, `helm upgrade` left 3 replicas (chart renders no `replicas`), and the HPA later returned it to 2. This checks one no-rollout upgrade, not an upgrade during autoscaling load.
+- PVC retention: `helm uninstall` kept PVC `postgres-data-lab-kubernetes-lab-postgres-0` (same UID); reinstalling with the same release name reused it and the marker row survived. Cleanup deletes the namespace and so the PVC.
+- Observed: `helm history` kept APP VERSION 0.2.0 after `--set image.tag=0.3.0` (appVersion comes from Chart.yaml).
+- Not verified: serving the chart's Ingress (Traefik watches only `kubernetes-lab`); only rendered and server-side validated.
+
+### Process notes
+
+- PR #8 was merged before its review fixes were committed (my commit/push chain short-circuited); the fixes went in as PR #9, so this Helm work is PR #10, not #9.
