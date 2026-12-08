@@ -12,25 +12,51 @@ metadata:
   name: traefik
   namespace: traefik
 ---
-# Rules limited to what the kubernetesingress provider reads (derived from
-# Traefik's published kubernetes-crd-rbac.yml, CRD rules removed).
+# Least privilege: namespaced read access only in kubernetes-lab (the single
+# watched namespace); cluster scope is limited to reading IngressClasses and Nodes.
 apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
+kind: Role
 metadata:
   name: traefik-ingress-controller
+  namespace: kubernetes-lab
 rules:
   - apiGroups: [""]
-    resources: ["services", "secrets", "nodes", "configmaps"]
+    resources: ["services", "secrets", "configmaps"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["discovery.k8s.io"]
     resources: ["endpointslices"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["networking.k8s.io"]
-    resources: ["ingresses", "ingressclasses"]
+    resources: ["ingresses"]
     verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: traefik-ingress-controller
+  namespace: kubernetes-lab
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: traefik-ingress-controller
+subjects:
+  - kind: ServiceAccount
+    name: traefik
+    namespace: traefik
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: traefik-ingress-controller
+rules:
   - apiGroups: ["networking.k8s.io"]
-    resources: ["ingresses/status"]
-    verbs: ["update"]
+    resources: ["ingressclasses"]
+    verbs: ["get", "list", "watch"]
+  # Traefik's Kubernetes client lists Nodes even with namespace scoping; the
+  # alternative (disableClusterScopeResources) made it ignore our Ingress.
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list", "watch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -82,6 +108,7 @@ spec:
           image: traefik:v3.8.1
           args:
             - --providers.kubernetesingress=true
+            - --providers.kubernetesingress.namespaces=kubernetes-lab
             - --providers.kubernetesingress.ingressclass=traefik
             - --entrypoints.web.address=:8000
             - --entrypoints.websecure.address=:8443
