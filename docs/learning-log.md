@@ -109,8 +109,9 @@ Verified on 2026-12-07 (Asia/Tokyo):
 
 - The standalone BusyBox Pod reached `Running` on `kubernetes-lab-worker`. Its logs and an `exec` command showed the ConfigMap environment value and mounted `app.properties` file.
 - The NGINX Deployment reached `2/2` Ready with one replica on each worker.
-- Scaling to three initially failed: a hard `DoNotSchedule` topology-spread constraint made the third Pod Pending because three Pods cannot maintain `maxSkew: 1` across two workers. Events reported `didn't match pod topology spread constraints`.
-- Changing the constraint to `ScheduleAnyway` retained preferred spreading and allowed scaling from two to three replicas and back to two.
+- Scaling to three initially failed with `didn't match pod topology spread constraints`. Three replicas across two workers can satisfy `maxSkew: 1`, so replica count was not the cause.
+- Investigation showed that an omitted `nodeTaintsPolicy` behaves as `Ignore`. The tainted control-plane hostname was therefore included as an empty topology domain even though the Pod could not schedule there. The prospective counts were `2,1,0`, producing skew 2.
+- Setting `nodeTaintsPolicy: Honor` excluded the control plane because the Pod does not tolerate its `NoSchedule` taint. The original hard `DoNotSchedule` rule then allowed the valid `2,1` worker distribution.
 - Deleting `core-web-6c5474d876-4sw9v` caused the ReplicaSet to create `core-web-6c5474d876-x5llq`; the final two replicas were Ready on different workers.
 - Service selector `app.kubernetes.io/name=core-web` produced two ready endpoints: `10.244.1.4` and `10.244.2.6` at the time of verification.
 - `core-web.kubernetes-lab.svc.cluster.local` resolved to ClusterIP `10.96.242.245`, and an in-cluster request returned the NGINX welcome page.

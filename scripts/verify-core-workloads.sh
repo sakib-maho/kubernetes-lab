@@ -26,7 +26,7 @@ if [[ "${ready_replicas}" != "2" ]]; then
 fi
 
 scheduled_nodes="$(kubectl --context "${CONTEXT}" --namespace "${NAMESPACE}" \
-  get pods -l app.kubernetes.io/name=core-web \
+  get pods -l app.kubernetes.io/name=core-web --field-selector=status.phase=Running \
   -o jsonpath='{range .items[*]}{.spec.nodeName}{"\n"}{end}' | sort -u | wc -l | tr -d ' ')"
 if [[ "${scheduled_nodes}" != "2" ]]; then
   echo "Expected replicas on 2 distinct nodes, found ${scheduled_nodes}." >&2
@@ -34,7 +34,7 @@ if [[ "${scheduled_nodes}" != "2" ]]; then
 fi
 
 pod_name="$(kubectl --context "${CONTEXT}" --namespace "${NAMESPACE}" \
-  get pods -l app.kubernetes.io/name=core-web \
+  get pods -l app.kubernetes.io/name=core-web --field-selector=status.phase=Running \
   -o jsonpath='{.items[0].metadata.name}')"
 
 echo "ConfigMap environment value:"

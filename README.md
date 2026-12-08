@@ -99,17 +99,20 @@ Application resources will live under `k8s/` in the workloads phase. See [the cl
 Apply the persistent Phase 3 resources:
 
 ```bash
+kubectl --context kind-kubernetes-lab apply -f k8s/core/00-namespace.yaml
 kubectl --context kind-kubernetes-lab --namespace kubernetes-lab apply -k k8s/core
 ./scripts/verify-core-workloads.sh
 ```
 
-The base creates a dedicated namespace, ConfigMap, two-replica NGINX Deployment, and ClusterIP Service. The standalone Pod is intentionally separate because it is a temporary lifecycle exercise:
+The namespace is managed separately because later phases share it. The Kustomize base creates the ConfigMap, two-replica NGINX Deployment, and ClusterIP Service. The standalone Pod is intentionally separate because it is a temporary lifecycle exercise:
 
 ```bash
 kubectl --context kind-kubernetes-lab --namespace kubernetes-lab apply -f k8s/core/02-standalone-pod.yaml
 kubectl --context kind-kubernetes-lab --namespace kubernetes-lab logs standalone-pod
 kubectl --context kind-kubernetes-lab --namespace kubernetes-lab delete -f k8s/core/02-standalone-pod.yaml
 ```
+
+`./scripts/cleanup-core-workloads.sh` removes only the named Phase 3 resources. It deliberately preserves the shared namespace and any future application resources.
 
 See [the core workloads guide](docs/core-workloads.md) for scaling, self-healing, Service discovery, and troubleshooting exercises.
 

@@ -21,6 +21,7 @@ The standalone Pod manifest is not part of the Kustomize base. Apply and delete 
 ## Apply and inspect
 
 ```bash
+kubectl --context kind-kubernetes-lab apply -f k8s/core/00-namespace.yaml
 kubectl --context kind-kubernetes-lab --namespace kubernetes-lab apply -k k8s/core
 kubectl --context kind-kubernetes-lab --namespace kubernetes-lab apply -f k8s/core/02-standalone-pod.yaml
 kubectl --context kind-kubernetes-lab --namespace kubernetes-lab get all -o wide
@@ -55,6 +56,8 @@ kubectl --context kind-kubernetes-lab --namespace kubernetes-lab scale deploymen
 
 The manifest remains the source of truth at two replicas. Manual scaling is an exercise; reapplying the manifest also restores two.
 
+The hard spread rule uses `nodeTaintsPolicy: Honor`. The control-plane node has an untolerated `NoSchedule` taint, so it is excluded from skew calculation and the three replicas can be distributed `2,1` across the two eligible workers while satisfying `maxSkew: 1`.
+
 Delete one Deployment-managed Pod and watch its ReplicaSet restore the count:
 
 ```bash
@@ -87,7 +90,7 @@ In another terminal, open `http://127.0.0.1:18080` or run `curl http://127.0.0.1
 ## Clean temporary resources
 
 ```bash
-kubectl --context kind-kubernetes-lab --namespace kubernetes-lab delete -f k8s/core/02-standalone-pod.yaml --ignore-not-found
+./scripts/cleanup-core-workloads.sh
 ```
 
-Keep the namespace, ConfigMap, Deployment, and Service for inspection at the checkpoint. They can be removed later with `kubectl delete -k k8s/core` without deleting the kind cluster.
+The cleanup script names only the standalone Pod, `core-web` Deployment and Service, and `core-config` ConfigMap. It never deletes the shared namespace, persistent volumes, or future application resources.
