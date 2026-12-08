@@ -10,7 +10,16 @@ Try it:
 Replicas are owned by the HPA ({{ .Values.autoscaling.minReplicas }}-{{ .Values.autoscaling.maxReplicas }}); do not set api.replicas.
 {{- end }}
 
-PostgreSQL's PVC is NOT deleted by "helm uninstall" (retention policy: {{ .Values.postgres.persistence.whenDeleted }}).
+{{- if not .Values.postgres.persistence.enabled }}
+
+PostgreSQL uses an emptyDir: data is lost whenever its Pod is replaced.
+{{- else if eq .Values.postgres.persistence.whenDeleted "Delete" }}
+
+PostgreSQL's PVC is DELETED with the StatefulSet on "helm uninstall" (persistence.whenDeleted=Delete); its data is lost.
+{{- else }}
+
+PostgreSQL's PVC is kept after "helm uninstall" (persistence.whenDeleted=Retain); delete it manually when no longer needed.
+{{- end }}
 {{- if .Values.ingress.enabled }}
 The Ingress needs a controller that watches this namespace (the lab's Traefik only watches "kubernetes-lab").
 {{- end }}

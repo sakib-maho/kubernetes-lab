@@ -9,7 +9,7 @@ Chart: [`helm/kubernetes-lab`](../helm/kubernetes-lab) (Helm 4). It templates th
 | `kubernetes-lab` namespace (Kustomize manifests, Ingress `lab-app`, `app-secrets`, `postgres-data-postgres-0`) | Kustomize scripts. Helm never adopts it (`--take-ownership` is not used). |
 | Helm releases | Only the disposable `helm-test` namespace, via `scripts/verify-helm.sh`. |
 | Secret with credentials | You. The chart takes `existingSecret` (name only) and never renders a Secret. |
-| PostgreSQL PVC | The StatefulSet's `volumeClaimTemplates`, not Helm: `helm uninstall` leaves it. |
+| PostgreSQL PVC | The StatefulSet's `volumeClaimTemplates`, not Helm: `helm uninstall` leaves it unless `postgres.persistence.whenDeleted=Delete`, which makes the StatefulSet delete it. |
 | Replicas of the API | The HPA when `autoscaling.enabled=true` (the Deployment omits `spec.replicas`). |
 
 ## Install
@@ -41,6 +41,10 @@ See [`values.yaml`](../helm/kubernetes-lab/values.yaml); [`values.schema.json`](
 
 Ingress caveat: the lab's Traefik watches only `kubernetes-lab`, so the Ingress template was validated (render + server-side dry-run) but not served in `helm-test`.
 
+## Kubernetes compatibility
+
+`kubeVersion: ">=1.30.0-0"` in `Chart.yaml` is a declared minimum (the chart uses `matchLabelKeys` and `nodeTaintsPolicy` topology spread fields). It is **not tested**: every verification so far ran on kind with Kubernetes 1.37.0 only.
+
 ## Chart version vs appVersion
 
 `version` (0.1.0) versions the chart (templates/values). `appVersion` (0.2.0) is the default image tag. Upgrading with `--set image.tag=0.3.0` changes the running application but `helm history` still shows APP VERSION 0.2.0, because it reads `Chart.yaml`. Bump `appVersion` when you cut a chart for a new application release.
@@ -53,5 +57,6 @@ Ingress caveat: the lab's Traefik watches only `kubernetes-lab`, so the Ingress 
 
 ```bash
 ./scripts/verify-helm.sh     # needs images 0.2.0 and 0.3.0 (scripts/build-app-image.sh)
+# both scripts honour HELM_TEST_NAMESPACE (default helm-test)
 ./scripts/cleanup-helm.sh    # removes only helm-test (label-checked), incl. its PVC
 ```
