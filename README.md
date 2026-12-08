@@ -166,7 +166,7 @@ Planned: GitHub Actions will test the app, build its image, create an ephemeral 
 
 ## Rolling updates and rollback
 
-Zero-downtime rolling updates (`maxUnavailable: 0`), failed-rollout handling and `kubectl rollout undo` are implemented; run `./scripts/build-app-image.sh 0.3.0` then `./scripts/verify-release.sh`. See [docs/release-management.md](docs/release-management.md).
+Rolling updates with `maxUnavailable: 0` kept ready endpoints at 2 or more and showed no failed requests in a 5 req/s sample (this sampler cannot prove zero downtime). Failed-rollout handling and `kubectl rollout undo` are implemented; run `./scripts/build-app-image.sh 0.3.0` then `./scripts/verify-release.sh`. See [docs/release-management.md](docs/release-management.md).
 
 ## Troubleshooting
 
