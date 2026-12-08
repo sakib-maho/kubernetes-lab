@@ -10,6 +10,10 @@ on:
         description: Also run the expensive failure exercises
         type: boolean
         default: false
+      diagnostics_drill:
+        description: Deliberately fail the integration job (with planted canary secrets) to inspect the diagnostics artifact
+        type: boolean
+        default: false
 
 # One run per ref; a newer push cancels the older run.
 concurrency:
@@ -93,11 +97,37 @@ jobs:
       - name: Helm install, upgrade, rollback and helm test
         timeout-minutes: 15
         run: ./scripts/verify-helm.sh
+      - name: Diagnostics drill (manual, deliberate failure)
+        if: github.event_name == 'workflow_dispatch' && inputs.diagnostics_drill
+        run: |
+          k() { kubectl --context kind-kubernetes-lab -n kubernetes-lab "$@"; }
+          k create secret generic ci-canary --from-literal=token=CANARY-leak-test-0123456789
+          k apply -f - <<'YAML'
+          apiVersion: v1
+          kind: Pod
+          metadata: {name: canary-logger}
+          spec:
+            restartPolicy: Never
+            containers:
+              - name: c
+                image: kubernetes-lab-app:0.2.0
+                imagePullPolicy: IfNotPresent
+                command: [sh, -c, 'echo "canary=$CANARY url=$DATABASE_URL pw=$PW"; sleep 60']
+                env:
+                  - {name: CANARY, valueFrom: {secretKeyRef: {name: ci-canary, key: token}}}
+                  - {name: DATABASE_URL, valueFrom: {secretKeyRef: {name: app-secrets, key: DATABASE_URL}}}
+                  - {name: PW, valueFrom: {secretKeyRef: {name: app-secrets, key: POSTGRES_PASSWORD}}}
+          YAML
+          k wait --for=condition=Ready pod/canary-logger --timeout=60s
+          sleep 3
+          echo "Deliberate failure for the diagnostics drill" >&2
+          exit 1
       - name: Collect sanitized diagnostics
+        id: diagnostics
         if: failure()
         run: ./scripts/ci-diagnostics.sh diagnostics
-      - name: Upload diagnostics
-        if: failure()
+      - name: Upload diagnostics (only after successful redaction)
+        if: failure() && steps.diagnostics.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: integration-diagnostics
@@ -133,10 +163,11 @@ jobs:
         timeout-minutes: 10
         run: ./scripts/verify-security.sh all
       - name: Collect sanitized diagnostics
+        id: diagnostics
         if: failure()
         run: ./scripts/ci-diagnostics.sh diagnostics
-      - name: Upload diagnostics
-        if: failure()
+      - name: Upload diagnostics (only after successful redaction)
+        if: failure() && steps.diagnostics.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: exercises-diagnostics
