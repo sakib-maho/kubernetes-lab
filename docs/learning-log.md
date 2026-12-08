@@ -163,3 +163,36 @@ Verified on 2026-12-08 (Asia/Tokyo):
 ### kind storage limitation
 
 The dynamically provisioned volume is local to this disposable kind cluster and node. Pod replacement preserves data, but deleting the PVC, node container, or cluster can remove it. This setup does not provide backups, replication, availability-zone resilience, or production-grade disaster recovery.
+
+## Phase 5 — Health management
+
+### Concepts
+
+- Startup probes gate the other probes; readiness controls EndpointSlice membership; liveness controls container restarts.
+- API liveness is dependency-free, so a PostgreSQL or Redis outage causes unreadiness rather than restarts.
+
+### Commands
+
+```bash
+./scripts/verify-health.sh
+kubectl -n kubernetes-lab get pods -o wide
+kubectl -n kubernetes-lab get endpointslices -l kubernetes.io/service-name=api
+kubectl -n kubernetes-lab get events --sort-by=.lastTimestamp
+```
+
+### Verified results
+
+Verified on 2026-12-08 (Asia/Tokyo):
+
+- Server-side dry-run accepted the manifests; `./scripts/verify-health.sh` completed with "Health verification passed." and the 4 unit tests passed.
+- Scaling PostgreSQL to zero made both API Pods `READY=false` and emptied the `api` EndpointSlice ready set, with API restart count unchanged at 0; restoring PostgreSQL returned both Pods and endpoints to ready without restarts.
+- The same held separately for Redis.
+- A liveness path forced to 404 produced `Liveness probe failed ... 404`, `Container api failed liveness probe, will be restarted`, and a restart count of 1 on the new Pod.
+- A startup path forced to 404 produced `Container api failed startup probe, will be restarted`; the new Pod never became Ready while the two old Pods kept two ready endpoints.
+- The PostgreSQL PVC UID (`c41146d5-…`) was unchanged and `verify-app.sh` passed afterwards. Redis is non-persistent, so its visit counter reset to 1 after Redis was rescheduled.
+- Missing `secret.env` with the PVC present: `deploy-app.sh` exited 1 with recovery instructions; the restored file hash and PVC UID matched.
+
+### Failures and solutions
+
+- First script version counted restarts across all API Pods, so a previous test's restarted Pod gave a false pass. It now tracks only Pods whose `pod-template-hash` was absent before the patch.
+- During rollout, readiness probe warnings (`connection refused`) appear while a container restarts; these are expected.

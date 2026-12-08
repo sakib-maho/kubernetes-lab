@@ -6,7 +6,7 @@ Each phase is implemented, verified, documented, committed, and pushed independe
 2. **Local tooling and cluster — complete** — compatible Docker, kubectl, kind, and Helm tooling; one control-plane and two worker nodes; DNS and connectivity verification.
 3. **Core workload practice — complete** — inspect Pods, Deployments, Services, and ConfigMaps; practice scaling, scheduling, self-healing, DNS, and debugging commands.
 4. **Application deployment — complete** — deploy FastAPI, PostgreSQL, and Redis; verify DNS, storage persistence, EndpointSlices, and application connectivity.
-5. **Health management** — startup, readiness, and liveness probes.
+5. **Health management — complete** — startup, readiness, and liveness probes.
 6. **Resources and scaling** — requests, limits, Metrics Server, and HPA.
 7. **Traffic and configuration** — Ingress, Secrets, and internal DNS.
 8. **Release operations** — rolling updates, failed deployments, and rollbacks.
