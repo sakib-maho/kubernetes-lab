@@ -25,10 +25,10 @@ run events.txt kubectl --context "${CONTEXT}" get events -A --sort-by=.lastTimes
 run workloads.txt kubectl --context "${CONTEXT}" get deploy,sts,rs,hpa,svc,endpointslices,ingress,networkpolicy,pvc -A
 run top.txt kubectl --context "${CONTEXT}" top pods -A
 run helm-list.txt helm --kube-context "${CONTEXT}" list -A
-for ns in kubernetes-lab helm-test traefik kube-system; do
+for ns in kubernetes-lab helm-test troubleshoot-lab traefik kube-system; do
   k get ns "${ns}" >/dev/null 2>&1 || continue
   run "describe-pods-${ns}.txt" kubectl --context "${CONTEXT}" -n "${ns}" describe pods
-  for pod in $(k -n "${ns}" get pods -o name 2>/dev/null | grep -E "api|postgres|redis|traefik|metrics-server|traffic|test|canary" || true); do
+  for pod in $(k -n "${ns}" get pods -o name 2>/dev/null | grep -E "api|postgres|redis|traefik|metrics-server|traffic|test|canary|crash|web|cfg|stateless|pdb|drain|scratch" || true); do
     run "logs-${ns}-${pod#pod/}.txt" kubectl --context "${CONTEXT}" -n "${ns}" logs "${pod}" --all-containers --tail=300
   done
 done
@@ -44,7 +44,7 @@ if ! python3 - "${RAW}" "${OUT}" "${CONTEXT}" <<'PY'
 import base64, json, pathlib, re, subprocess, sys
 raw, out, ctx = (pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3])
 values = set()
-for ns in ("kubernetes-lab", "helm-test"):
+for ns in ("kubernetes-lab", "helm-test", "troubleshoot-lab"):
     exists = subprocess.run(["kubectl", "--context", ctx, "get", "ns", ns], capture_output=True).returncode == 0
     if not exists:
         continue
