@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kubernetes-lab
+  labels:
+    app.kubernetes.io/part-of: kubernetes-lab
+    lab.kubernetes.io/phase: core-workloads

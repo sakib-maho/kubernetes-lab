@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: core-config
+  namespace: kubernetes-lab
+  labels:
+    app.kubernetes.io/part-of: kubernetes-lab
+data:
+  LAB_MESSAGE: "Configured by the kubernetes-lab ConfigMap"
+  app.properties: |
+    mode=core-workloads
+    color=blue

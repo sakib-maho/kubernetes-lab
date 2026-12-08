@@ -4,7 +4,7 @@ Each phase is implemented, verified, documented, committed, and pushed independe
 
 1. **Project foundation — complete** — repository, lightweight application, tests, containers, and baseline documentation.
 2. **Local tooling and cluster — complete** — compatible Docker, kubectl, kind, and Helm tooling; one control-plane and two worker nodes; DNS and connectivity verification.
-3. **Core workload practice** — inspect Pods, Deployments, Services, and ConfigMaps in isolation.
+3. **Core workload practice — complete** — inspect Pods, Deployments, Services, and ConfigMaps; practice scaling, scheduling, self-healing, DNS, and debugging commands.
 4. **Application deployment** — deploy FastAPI, PostgreSQL, and Redis.
 5. **Health management** — startup, readiness, and liveness probes.
 6. **Resources and scaling** — requests, limits, Metrics Server, and HPA.

@@ -81,3 +81,41 @@ Connectivity: temporary Pod reached kubernetes.default.svc:443
 ```
 
 The verification Pod was deleted after the checks. Re-running `create-cluster.sh` detected the existing cluster and left it unchanged.
+
+## Phase 3 — Kubernetes core workloads
+
+### Concepts
+
+- A standalone Pod has no controller. Deleting it is final; Kubernetes does not recreate it.
+- A Deployment owns a ReplicaSet, which continuously reconciles the desired replica count. Deleting a managed Pod therefore creates a replacement.
+- A ClusterIP Service selects Pods by label and provides a stable virtual IP and DNS name while Pod IPs change.
+- EndpointSlices contain the ready Pod addresses selected by a Service.
+- A ConfigMap can supply individual environment variables and mounted files. Environment values are captured when a container starts; mounted ConfigMap files can update after propagation delay.
+
+### Commands practiced
+
+```bash
+kubectl --context kind-kubernetes-lab --namespace kubernetes-lab get all -o wide
+kubectl --context kind-kubernetes-lab --namespace kubernetes-lab describe pod standalone-pod
+kubectl --context kind-kubernetes-lab --namespace kubernetes-lab logs standalone-pod
+kubectl --context kind-kubernetes-lab --namespace kubernetes-lab exec standalone-pod -- printenv LAB_MESSAGE
+kubectl --context kind-kubernetes-lab --namespace kubernetes-lab port-forward service/core-web 18080:80
+kubectl --context kind-kubernetes-lab --namespace kubernetes-lab get events --sort-by=.metadata.creationTimestamp
+```
+
+### Exercises and observed results
+
+Verified on 2026-12-07 (Asia/Tokyo):
+
+- The standalone BusyBox Pod reached `Running` on `kubernetes-lab-worker`. Its logs and an `exec` command showed the ConfigMap environment value and mounted `app.properties` file.
+- The NGINX Deployment reached `2/2` Ready with one replica on each worker.
+- Scaling to three initially failed with `didn't match pod topology spread constraints`. Three replicas across two workers can satisfy `maxSkew: 1`, so replica count was not the cause.
+- Investigation showed that an omitted `nodeTaintsPolicy` behaves as `Ignore`. The tainted control-plane hostname was therefore included as an empty topology domain even though the Pod could not schedule there. The prospective counts were `2,1,0`, producing skew 2.
+- Setting `nodeTaintsPolicy: Honor` excluded the control plane because the Pod does not tolerate its `NoSchedule` taint. The original hard `DoNotSchedule` rule then allowed the valid `2,1` worker distribution.
+- Deleting `core-web-6c5474d876-4sw9v` caused the ReplicaSet to create `core-web-6c5474d876-x5llq`; the final two replicas were Ready on different workers.
+- Service selector `app.kubernetes.io/name=core-web` produced two ready endpoints: `10.244.1.4` and `10.244.2.6` at the time of verification.
+- `core-web.kubernetes-lab.svc.cluster.local` resolved to ClusterIP `10.96.242.245`, and an in-cluster request returned the NGINX welcome page.
+- Port-forwarding the Service to `127.0.0.1:18080` returned the same page and was then stopped.
+- The standalone Pod and temporary Service-check Pod were deleted. The standalone Pod did not recover because it had no owning controller.
+
+Pod and Service IPs are ephemeral evidence, not configuration; later runs may produce different addresses.
