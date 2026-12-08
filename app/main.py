@@ -15,13 +15,18 @@ from app.dependencies import database_connection, redis_client
 logger = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).parent / "static"
 
-app = FastAPI(title=settings.app_name, version="0.1.0")
+app = FastAPI(title=settings.app_name, version=settings.app_version)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
 @app.get("/", include_in_schema=False)
 def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/api/version")
+def version() -> dict[str, str]:
+    return {"version": settings.app_version}
 
 
 @app.get("/health/live")

@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 
+from app.config import settings
 from app.dependencies import database_connection, redis_client
 from app.main import app
 
@@ -74,3 +75,10 @@ def test_database_endpoint_returns_database_name() -> None:
     response = client.get("/api/database")
     assert response.status_code == 200
     assert response.json() == {"database": "lab"}
+
+
+def test_version_reports_configured_application_version() -> None:
+    response = client.get("/api/version")
+
+    assert response.status_code == 200
+    assert response.json() == {"version": settings.app_version}
