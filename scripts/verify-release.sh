@@ -81,7 +81,8 @@ kubectl --context "${CONTEXT}" -n traefik get deployment traefik >/dev/null 2>&1
 # Every eligible (non control-plane) node must hold the images.
 for node in $(kubectl --context "${CONTEXT}" get nodes -l '!node-role.kubernetes.io/control-plane' -o jsonpath='{.items[*].metadata.name}'); do
   for v in "${BASE_VERSION}" "${NEW_VERSION}"; do
-    docker exec "${node}" crictl images 2>/dev/null | grep -q "kubernetes-lab-app *${v}" \
+    images="$(docker exec "${node}" crictl images 2>/dev/null || true)"  # capture first: grep -q + pipefail can SIGPIPE
+    grep -q "kubernetes-lab-app *${v}" <<<"${images}" \
       || fail "image ${v} not loaded on ${node}; run ./scripts/build-app-image.sh ${v}"
   done
 done

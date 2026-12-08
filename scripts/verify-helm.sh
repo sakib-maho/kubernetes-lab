@@ -34,7 +34,8 @@ workers="$(kubectl --context "${CONTEXT}" get nodes -l '!node-role.kubernetes.io
 [[ -n "${workers}" ]] || fail "no worker nodes found"
 for node in ${workers}; do
   for v in 0.2.0 0.3.0; do
-    docker exec "${node}" crictl images 2>/dev/null | grep -q "kubernetes-lab-app *${v}" \
+    images="$(docker exec "${node}" crictl images 2>/dev/null || true)"  # capture first: grep -q + pipefail can SIGPIPE
+    grep -q "kubernetes-lab-app *${v}" <<<"${images}" \
       || fail "image ${v} not loaded on ${node}; run ./scripts/build-app-image.sh ${v}"
   done
 done
