@@ -10,3 +10,4 @@ dist/
 build/
 *.egg-info/
 k8s/app/secret.env
+k8s/ingress/tls/
