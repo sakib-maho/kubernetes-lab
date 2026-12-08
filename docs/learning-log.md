@@ -292,5 +292,13 @@ Verified on 2026-12-08 (Asia/Tokyo). The traffic loop sent about 5 sequential re
 - One earlier full run of `verify-release.sh` failed: with the bad image tag, `ProgressDeadlineExceeded` was not seen within the script's 150 s wait. A manual repeat showed the condition after about 90 s, and the next full run passed. I did not find the cause of the single failure; the restore trap returned the Deployment to 0.2.0.
 - HPA ownership during release was checked at the 2-replica minimum only; the scaled-up check is the existing `apply` redeploy at 5 replicas, not a rollout at 5.
 - A sequential 5 req/s sampler cannot prove zero-downtime for brief gaps; 0 failed requests means none were observed.
-- The first script version aborted before dropping its test table, leaving a `release_check` table; the next run noticed it, and the table is dropped at the end of a passing run.
+- The first script version aborted before dropping its test table. The EXIT trap now drops `release_check` on success and failure and confirms with `to_regclass` that it is gone; verified absent after two passing runs.
 - `kubectl rollout undo` warns that the `last-applied-configuration` annotation is not updated; the script restores the manifest with `kubectl apply` at the end.
+
+### PR #8 review follow-ups
+
+- `verify-release.sh` now counts any non-200 health response or missing `/api/version` as a failure and fails the run. Redis connectivity is checked explicitly (visit counter increments, `redis-cli ping` returns PONG) next to PostgreSQL.
+- The stricter run exposed real failures that the earlier "0 failed of 819" run missed by luck: one run showed 2 sampled HTTP 502 responses (one at the end of the rolling update, one during rollback), consistent with Traefik still routing to a terminating Pod. I added a `preStop` `sleep 8` and `terminationGracePeriodSeconds: 30` to the API Pod. Two subsequent full runs: 795 and 810 sampled requests, 0 failed. Two clean runs reduce but do not prove the absence of the race; earlier "0 failed" statements apply to individual runs only.
+- `verify-resources.sh` uses the image of the running API Deployment instead of `kubernetes-lab-app:0.1.0`.
+- `generate-tls.sh` refuses a `TLS_DIR` override unless `--validate-only`, so tests cannot change Secret `lab-tls` (resourceVersion unchanged at 55572 during these checks).
+- README no longer claims zero downtime.
