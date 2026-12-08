@@ -35,7 +35,15 @@ flowchart TB
     Postgres --> PVC[(PersistentVolumeClaim)]
 ```
 
-Startup, readiness, and liveness probes are described in [docs/health-management.md](docs/health-management.md). Resource limits, Metrics Server, and the API HPA are described in [docs/resources-autoscaling.md](docs/resources-autoscaling.md). Ingress and Helm are intentionally deferred to their scheduled phases.
+```mermaid
+flowchart LR
+    Local[127.0.0.1 port-forward] --> Traefik[Traefik Ingress, HTTP and HTTPS]
+    Traefik --> APIService[api Service]
+    OtherPods[Other Pods] -. blocked by NetworkPolicy .-> Data[(PostgreSQL / Redis)]
+    APIService --> Data
+```
+
+Startup, readiness, and liveness probes are described in [docs/health-management.md](docs/health-management.md). Resource limits, Metrics Server, and the API HPA are described in [docs/resources-autoscaling.md](docs/resources-autoscaling.md). Ingress, TLS, RBAC and NetworkPolicy are described in [docs/ingress-security.md](docs/ingress-security.md). Helm is intentionally deferred to their scheduled phases.
 
 ## Prerequisites
 
