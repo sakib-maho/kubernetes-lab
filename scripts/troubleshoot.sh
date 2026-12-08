@@ -45,14 +45,42 @@ wait_for() { # <timeout> <description> <command...>
   ok "${description}"
 }
 
-IMG=""; TARGET=""; STOPPED=""; CORDONED=""
+IMG=""; TARGET=""; STOPPED=""; CORDONED=""; SAMPLER=""; PDB_LOG=""
+record_node_state() {
+  t patch configmap troubleshoot-state --type=merge \
+    -p "{\"data\":{\"$1\":\"$2\"}}" >/dev/null
+}
+stop_sampler() {
+  if [[ -n "${SAMPLER}" ]]; then
+    kill "${SAMPLER}" 2>/dev/null || true
+    wait "${SAMPLER}" 2>/dev/null || true
+    SAMPLER=""
+  fi
+}
 cleanup() {
-  local status=$?
+  local original_status=$? restoration_status=0
   trap - EXIT
   set +e
-  if [[ -n "${STOPPED}" ]]; then echo "Restarting stopped node ${STOPPED}"; docker start "${STOPPED}" >/dev/null; fi
-  if [[ -n "${CORDONED}" ]]; then kubectl --context "${CONTEXT}" uncordon "${CORDONED}" >/dev/null; fi
-  exit "${status}"
+  stop_sampler
+  if [[ -n "${STOPPED}" ]]; then
+    echo "Restoring stopped node ${STOPPED}"
+    if docker start "${STOPPED}" >/dev/null; then
+      record_node_state stopped "" || { echo "FAIL: restored ${STOPPED} but could not clear recorded state" >&2; restoration_status=1; }
+    else
+      echo "FAIL: could not restart node ${STOPPED}" >&2; restoration_status=1
+    fi
+  fi
+  if [[ -n "${CORDONED}" ]]; then
+    echo "Restoring cordoned node ${CORDONED}"
+    if kubectl --context "${CONTEXT}" uncordon "${CORDONED}" >/dev/null; then
+      record_node_state cordoned "" || { echo "FAIL: uncordoned ${CORDONED} but could not clear recorded state" >&2; restoration_status=1; }
+    else
+      echo "FAIL: could not uncordon node ${CORDONED}" >&2; restoration_status=1
+    fi
+  fi
+  [[ -z "${PDB_LOG}" ]] || rm -f "${PDB_LOG}"
+  if (( original_status != 0 )); then exit "${original_status}"; fi
+  exit "${restoration_status}"
 }
 trap cleanup EXIT
 
@@ -75,6 +103,7 @@ if kubectl --context "${CONTEXT}" get ns "${NS}" >/dev/null 2>&1; then
 fi
 kubectl --context "${CONTEXT}" create namespace "${NS}" >/dev/null
 kubectl --context "${CONTEXT}" label namespace "${NS}" kubernetes-lab/troubleshoot=true >/dev/null
+t create configmap troubleshoot-state --from-literal=stopped= --from-literal=cordoned= >/dev/null
 
 # Pod template boilerplate shared by exercises: label for selector-limited drains.
 client_pod() {
@@ -205,7 +234,8 @@ YAML
   [[ -z "$(t get pods -l app=wb -o name)" && -n "$(t get pods -l app=web -o name)" ]] || fail "unexpected label state"
   ok "pods carry app=web; Service selects app=wb (typo)"
   t patch svc web --type=json -p '[{"op":"replace","path":"/spec/selector/app","value":"web"}]' >/dev/null
-  wait_for 30 "endpoints appear after selector fix" test -n "$(endpoints)"
+  endpoints_present() { [[ -n "$(endpoints)" ]]; }
+  wait_for 30 "endpoints appear after selector fix" endpoints_present
   step "symptom B: targetPort wrong (endpoint exists, connection refused)"
   t patch svc web --type=json -p '[{"op":"replace","path":"/spec/ports/0/targetPort","value":9090}]' >/dev/null
   sleep 3
@@ -411,7 +441,8 @@ ex_drain() {
   ((before >= 1)) || fail "no demo pod landed on ${TARGET}"
   ok "${before}/4 demo pods on ${TARGET}"
   step "cordon: no new pods, running pods stay"
-  kubectl --context "${CONTEXT}" cordon "${TARGET}" >/dev/null; CORDONED="${TARGET}"
+  record_node_state cordoned "${TARGET}"; CORDONED="${TARGET}"
+  kubectl --context "${CONTEXT}" cordon "${TARGET}" >/dev/null
   kubectl --context "${CONTEXT}" get node "${TARGET}" --no-headers | awk '{print "  " $1, $2}'
   [[ "$(pods_on drain-demo "${TARGET}")" == "${before}" ]] || fail "cordon moved pods"
   ok "node SchedulingDisabled; pods unchanged"
@@ -422,7 +453,8 @@ ex_drain() {
   [[ "$(ready_count drain-demo)" == 4 ]] || fail "replicas not recovered"
   ok "all 4 replicas rescheduled to other nodes and Ready"
   step "uncordon: node schedulable again"
-  kubectl --context "${CONTEXT}" uncordon "${TARGET}" >/dev/null; CORDONED=""
+  kubectl --context "${CONTEXT}" uncordon "${TARGET}" >/dev/null
+  record_node_state cordoned ""; CORDONED=""
   node_unschedulable && fail "node still unschedulable"
   t scale deployment/drain-demo --replicas=8 >/dev/null
   t rollout status deployment/drain-demo --timeout=120s >/dev/null
@@ -446,7 +478,7 @@ YAML
   wait_for 30 "PDB allows 0 disruptions" val_is "t get pdb pdb-demo -o jsonpath='{.status.disruptionsAllowed}'" 0
   t get pdb pdb-demo
   step "symptom: drain is blocked"
-  CORDONED="${TARGET}"
+  record_node_state cordoned "${TARGET}"; CORDONED="${TARGET}"
   if out="$(kubectl --context "${CONTEXT}" drain "${TARGET}" --pod-selector=app=pdb-demo --ignore-daemonsets --timeout=20s 2>&1)"; then fail "drain unexpectedly succeeded"; fi
   echo "${out}" | grep -E "Cannot evict|disruption budget" | head -2 | sed 's/^/  /'
   echo "${out}" | grep -q "disruption budget" || fail "drain output did not mention the disruption budget"
@@ -457,15 +489,16 @@ YAML
   t patch pdb pdb-demo --type=merge -p '{"spec":{"minAvailable":null,"maxUnavailable":1}}' >/dev/null
   wait_for 30 "PDB allows 1 disruption" val_is "t get pdb pdb-demo -o jsonpath='{.status.disruptionsAllowed}'" 1
   ( min=99; while :; do n="$(ready_count pdb-demo 2>/dev/null || echo 0)"; echo "${n:-0}" >> "${PDB_LOG}"; sleep 0.5; done ) &
-  sampler=$!
+  SAMPLER=$!
   kubectl --context "${CONTEXT}" drain "${TARGET}" --pod-selector=app=pdb-demo --ignore-daemonsets --timeout=120s 2>&1 | tail -2
   t rollout status deployment/pdb-demo --timeout=120s >/dev/null
-  kill "${sampler}" 2>/dev/null || true; wait "${sampler}" 2>/dev/null || true
+  stop_sampler
   lowest="$(sort -n "${PDB_LOG}" | sed -n 1p)"
   [[ "$(pods_on pdb-demo "${TARGET}")" == 0 ]] || fail "pods remain on drained node"
   (( ${lowest:-0} >= 2 )) || fail "ready replicas dropped to ${lowest} (budget allows 1 unavailable of 3)"
   ok "drain completed; lowest sampled ready count ${lowest} of 3 (budget respected)"
-  kubectl --context "${CONTEXT}" uncordon "${TARGET}" >/dev/null; CORDONED=""
+  kubectl --context "${CONTEXT}" uncordon "${TARGET}" >/dev/null
+  record_node_state cordoned ""; CORDONED=""
   ok "node uncordoned"
 }
 
@@ -480,7 +513,8 @@ ex_node_failure() {
   on_target="$(pods_on stateless "${TARGET}")"
   ((on_target >= 1)) || fail "no pod on ${TARGET}"
   ok "${on_target}/4 pods on ${TARGET}; stopping its container (PostgreSQL is on ${pg_node}, untouched)"
-  docker stop "${TARGET}" >/dev/null; STOPPED="${TARGET}"
+  record_node_state stopped "${TARGET}"; STOPPED="${TARGET}"
+  docker stop "${TARGET}" >/dev/null
   node_ready() { [[ "$(kubectl --context "${CONTEXT}" get node "${TARGET}" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')" == True ]]; }
   node_notready() { ! node_ready; }
   wait_for 150 "node ${TARGET} reported NotReady" node_notready
@@ -489,7 +523,8 @@ ex_node_failure() {
   wait_for 180 "4 Ready replicas running on surviving nodes" healthy_elsewhere
   ok "Deployment recreated the lost replicas without intervention"
   step "recovery: restart the node"
-  docker start "${TARGET}" >/dev/null; STOPPED=""
+  docker start "${TARGET}" >/dev/null
+  record_node_state stopped ""; STOPPED=""
   wait_for 180 "node ${TARGET} Ready again" node_ready
   wait_for 120 "no leftover Terminating pods" val_is "t get pods -l app=stateless --no-headers | grep -c Terminating || true" 0
   t rollout status deployment/stateless --timeout=120s >/dev/null
@@ -502,7 +537,7 @@ ex_node_failure() {
   ok "api, redis, postgres-0 and traefik Ready"
 }
 
-PDB_LOG="$(mktemp)"; readonly PDB_LOG
+PDB_LOG="$(mktemp)"
 for e in "${exercises[@]}"; do
   case "$e" in
     crashloop) ex_crashloop ;; pending) ex_pending ;; selector) ex_selector ;; dns) ex_dns ;;
@@ -511,6 +546,7 @@ for e in "${exercises[@]}"; do
   esac
 done
 rm -f "${PDB_LOG}"
+PDB_LOG=""
 
 echo "== original application untouched =="
 [[ "$(orig get pvc postgres-data-postgres-0 -o jsonpath='{.metadata.uid}')" == "${pvc_uid}" ]] || fail "PostgreSQL PVC changed"

@@ -165,13 +165,13 @@ jobs:
       - name: Troubleshooting exercises (incl. cordon/drain, PDB, worker stop)
         timeout-minutes: 25
         run: ./scripts/troubleshoot.sh --allow-node-stop
-      - name: Remove troubleshooting resources
-        if: always()
-        run: ./scripts/cleanup-troubleshoot.sh
       - name: Collect sanitized diagnostics
         id: diagnostics
         if: failure()
         run: ./scripts/ci-diagnostics.sh diagnostics
+      - name: Remove troubleshooting resources
+        if: always()
+        run: ./scripts/cleanup-troubleshoot.sh
       - name: Upload diagnostics (only after successful redaction)
         if: failure() && steps.diagnostics.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
