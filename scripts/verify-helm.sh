@@ -6,7 +6,8 @@
 set -euo pipefail
 
 readonly CONTEXT="kind-kubernetes-lab"
-readonly NS="helm-test"
+readonly NS="${HELM_TEST_NAMESPACE:-helm-test}"
+[[ "${NS}" != "kubernetes-lab" ]] || { echo "FAIL: refusing to use kubernetes-lab as the test namespace" >&2; exit 1; }
 readonly REL="lab"
 readonly FULL="lab-kubernetes-lab"
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -28,9 +29,14 @@ wait_for() { # <timeout> <description> <command...>
 
 for c in helm kubectl openssl docker; do command -v "$c" >/dev/null || fail "missing command: $c"; done
 [[ "$(helm version --short)" == v4.* ]] || fail "Helm 4 required (got $(helm version --short))"
-for v in 0.2.0 0.3.0; do
-  docker exec kubernetes-lab-worker crictl images 2>/dev/null | grep -q "kubernetes-lab-app *${v}" \
-    || fail "image ${v} not loaded; run ./scripts/build-app-image.sh ${v}"
+# Every eligible (non control-plane) node must hold the images, or Pods scheduled there fail to pull.
+workers="$(kubectl --context "${CONTEXT}" get nodes -l '!node-role.kubernetes.io/control-plane' -o jsonpath='{.items[*].metadata.name}')"
+[[ -n "${workers}" ]] || fail "no worker nodes found"
+for node in ${workers}; do
+  for v in 0.2.0 0.3.0; do
+    docker exec "${node}" crictl images 2>/dev/null | grep -q "kubernetes-lab-app *${v}" \
+      || fail "image ${v} not loaded on ${node}; run ./scripts/build-app-image.sh ${v}"
+  done
 done
 
 echo "== 1. static validation =="
@@ -50,7 +56,7 @@ helm package "${CHART}" -d "${WORK}" | sed 's#/.*/#package: #'
 [[ -f "${WORK}/kubernetes-lab-0.1.0.tgz" ]] || fail "package missing"
 
 echo "== 2. isolated namespace, disposable credentials =="
-"${SCRIPT_DIR}/cleanup-helm.sh" >/dev/null
+HELM_TEST_NAMESPACE="${NS}" "${SCRIPT_DIR}/cleanup-helm.sh" >/dev/null
 pvc_uid_orig="$(orig get pvc postgres-data-postgres-0 -o jsonpath='{.metadata.uid}')"
 secret_rv_orig="$(orig get secret app-secrets -o jsonpath='{.metadata.resourceVersion}')"
 api_gen_orig="$(orig get deployment api -o jsonpath='{.metadata.generation}')"
@@ -81,7 +87,14 @@ k get networkpolicy -o name | sed 's/^/  /'
 echo "== 4. secret handling =="
 h get all "${REL}" | grep -q "${pw}" && fail "credential found in Helm release output"
 h get values "${REL}" -a | grep -q "${pw}" && fail "credential found in values"
-[[ -z "$(k get secrets -l owner=helm -o jsonpath='{.items[*].data.release}' | base64 -d 2>/dev/null | base64 -d 2>/dev/null | gunzip 2>/dev/null | grep "${pw}" || true)" ]] || fail "credential in stored release record"
+# Decode every stored release record (base64 twice, gzip); any decoding error fails the scan.
+records="$(k get secrets -l owner=helm -o name)"
+[[ -n "${records}" ]] || fail "no Helm release records found to scan"
+for rec in ${records}; do
+  decoded="$(k get "${rec}" -o jsonpath='{.data.release}' | base64 -d | base64 -d | gunzip)" || fail "could not decode ${rec}"
+  [[ "${decoded}" == *'"chart"'* ]] || fail "decoded ${rec} does not look like a release record"
+  [[ "${decoded}" != *"${pw}"* ]] || fail "credential found in ${rec}"
+done
 helm get manifest "${REL}" -n "${NS}" --kube-context "${CONTEXT}" | grep -q "kind: Secret" && fail "release manifest contains a Secret"
 echo "ok: credentials absent from values, manifest and stored release record; chart references Secret lab-db by name"
 
