@@ -395,7 +395,7 @@ ${3:-}
           image: "${IMG}"
           imagePullPolicy: IfNotPresent
           command: [sleep, "3600"]
-          readinessProbe: {exec: {command: [true]}, periodSeconds: 2}
+          readinessProbe: {exec: {command: ["true"]}, periodSeconds: 2}
 YAML
   t rollout status "deployment/$1" --timeout=120s >/dev/null
 }
