@@ -10,6 +10,7 @@ readonly CONTEXT="kind-kubernetes-lab"
 readonly NAMESPACE="kubernetes-lab"
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly TLS_DIR="${TLS_DIR:-${SCRIPT_DIR}/../k8s/ingress/tls}"
+readonly DEFAULT_TLS_DIR="${SCRIPT_DIR}/../k8s/ingress/tls"
 readonly MIN_VALID="${TLS_MIN_VALID_SECONDS:-86400}"
 readonly HOSTS=(app.kubernetes.local api.kubernetes.local)
 regenerate=false; validate_only=false
@@ -20,6 +21,11 @@ for flag in "$@"; do
     *) echo "Unknown flag ${flag}" >&2; exit 1 ;;
   esac
 done
+
+# A TLS_DIR override is for tests only: never let it write the live lab-tls Secret.
+if [[ "${TLS_DIR}" != "${DEFAULT_TLS_DIR}" ]] && ! ${validate_only}; then
+  echo "TLS_DIR override requires --validate-only (refusing to modify Secret lab-tls)." >&2; exit 1
+fi
 
 command -v openssl >/dev/null || { echo "Required command not found: openssl" >&2; exit 1; }
 

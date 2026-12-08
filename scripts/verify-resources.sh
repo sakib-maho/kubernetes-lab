@@ -10,6 +10,8 @@ readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 k() { kubectl --context "${CONTEXT}" --namespace "${NAMESPACE}" "$@"; }
 d() { kubectl --context "${CONTEXT}" --namespace "${DEMO}" "$@"; }
+# Reuse the image already running the API instead of a hard-coded version.
+API_IMAGE="$(k get deployment api -o jsonpath='{.spec.template.spec.containers[0].image}')"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 cleanup() {
   kubectl --context "${CONTEXT}" delete namespace "${DEMO}" --ignore-not-found --wait=true >/dev/null 2>&1 \
@@ -77,7 +79,7 @@ d top pod cpu-throttle --no-headers || echo "(metrics not yet scraped for demo P
 echo "ok: busy loop throttled (nr_throttled=${throttled}); not killed"
 
 echo "== OOMKilled demo (limit 48Mi, allocate 200Mi) =="
-d apply -f - >/dev/null <<'YAML'
+d apply -f - >/dev/null <<YAML
 apiVersion: v1
 kind: Pod
 metadata:
@@ -86,7 +88,7 @@ spec:
   restartPolicy: Never
   containers:
     - name: hog
-      image: kubernetes-lab-app:0.1.0
+      image: ${API_IMAGE}
       imagePullPolicy: IfNotPresent
       command: ["python", "-c", "b = bytearray(200 * 1024 * 1024); import time; time.sleep(60)"]
       resources:

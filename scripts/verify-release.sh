@@ -29,11 +29,17 @@ stop_background() {
   background=()
 }
 restore_failures=()
+# Drops the marker table and proves it is gone; safe to call repeatedly.
+drop_marker_table() {
+  k exec postgres-0 -- sh -c 'psql -qtA -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "DROP TABLE IF EXISTS release_check"' >/dev/null 2>&1 || return 1
+  [[ -z "$(k exec postgres-0 -- sh -c 'psql -qtA -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT to_regclass('"'"'public.release_check'"'"')"' 2>/dev/null)" ]]
+}
 restore() {
   local original_status=$?
   trap - EXIT
   set +e
   stop_background
+  drop_marker_table || restore_failures+=("drop release_check table")
   echo "Restoring api to the manifest version..."
   k apply -k "${REPOSITORY_ROOT}/k8s/app" >/dev/null || restore_failures+=("apply manifests")
   k annotate deployment/api --overwrite "kubernetes.io/change-cause=restored manifest ${BASE_VERSION}" >/dev/null || true
@@ -110,7 +116,7 @@ window_report() {
   local slice; slice="$(tail -n +"$((start + 1))" "${TRAFFIC_LOG}")"
   local total failed versions
   total="$(grep -c . <<<"${slice}" || true)"
-  failed="$(awk '$2 != 200' <<<"${slice}" | grep -c . || true)"
+  failed="$(awk '$2 != 200 || $3 == "none"' <<<"${slice}" | grep -c . || true)"
   versions="$(awk '$3 != "none" {print $3}' <<<"${slice}" | sort | uniq -c | awk '{printf "%s x%s ", $2, $1}')"
   echo "[${label}] requests=${total} failed=${failed} versions: ${versions}"
   LAST_FAILED="${failed}"
@@ -196,10 +202,17 @@ echo "ok: PVC identity and application Secret unchanged"
 [[ "$(k get hpa api -o jsonpath='{.status.desiredReplicas}')" == "$(replicas)" ]] || fail "Deployment replicas differ from HPA desired"
 [[ "$(replicas)" == "${replicas_before}" ]] || fail "replica count changed ${replicas_before} -> $(replicas)"
 echo "ok: replicas ${replicas_before} -> $(replicas); HPA desiredReplicas matches; manifest sets no replicas"
-curl -s -H "Host: ${HOST}" "http://127.0.0.1:${HTTP_PORT}/api/database" | grep -q '"lab"' || fail "database endpoint failed"
-echo "ok: database and Redis endpoints respond through Ingress"
-psql_exec "DROP TABLE release_check" >/dev/null
+curl -sf -H "Host: ${HOST}" "http://127.0.0.1:${HTTP_PORT}/api/database" | grep -q '"lab"' || fail "database endpoint failed"
+echo "ok: PostgreSQL endpoint responds through Ingress"
+before_visits="$(curl -sf -H "Host: ${HOST}" "http://127.0.0.1:${HTTP_PORT}/api/visits" | sed -n 's/.*"visits":\([0-9]*\).*/\1/p')"
+after_visits="$(curl -sf -H "Host: ${HOST}" "http://127.0.0.1:${HTTP_PORT}/api/visits" | sed -n 's/.*"visits":\([0-9]*\).*/\1/p')"
+[[ -n "${before_visits}" && "${after_visits}" -gt "${before_visits}" ]] || fail "Redis visit counter did not increment (${before_visits:-?} -> ${after_visits:-?})"
+[[ "$(k exec deploy/redis -- redis-cli ping 2>/dev/null)" == "PONG" ]] || fail "redis-cli ping failed"
+echo "ok: Redis connectivity (visit counter ${before_visits} -> ${after_visits}, PONG)"
+drop_marker_table || fail "release_check table still present"
+echo "ok: marker table dropped and confirmed absent"
 stop_background
-total_all="$(grep -c . "${TRAFFIC_LOG}")"; failed_all="$(awk '$2 != 200' "${TRAFFIC_LOG}" | grep -c . || true)"
+total_all="$(grep -c . "${TRAFFIC_LOG}")"; failed_all="$(awk '$2 != 200 || $3 == "none"' "${TRAFFIC_LOG}" | grep -c . || true)"
 echo "Overall: requests=${total_all} failed=${failed_all} (update ${update_failed}, bad image ${image_failed}, bad probe ${probe_failed} failed requests)"
+[[ "${failed_all}" -eq 0 ]] || { awk '$2 != 200 || $3 == "none"' "${TRAFFIC_LOG}" | head -5 >&2; fail "${failed_all} sampled request(s) failed (non-200 health or missing version)"; }
 echo "Release verification passed."
