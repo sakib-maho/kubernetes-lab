@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "kl.fullname" . }}-redis
+  labels:
+    app.kubernetes.io/name: redis
+    {{- include "kl.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "kl.selector" (dict "ctx" . "component" "redis") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "kl.selector" (dict "ctx" . "component" "redis") | nindent 8 }}
+        app.kubernetes.io/part-of: kubernetes-lab
+    spec:
+      containers:
+        - name: redis
+          image: {{ .Values.redis.image }}
+          args: ["redis-server", "--save", "", "--appendonly", "no"]
+          ports:
+            - {name: redis, containerPort: 6379}
+          resources: {{- toYaml .Values.redis.resources | nindent 12 }}
+          startupProbe:
+            exec: {command: [redis-cli, ping]}
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            exec: {command: [redis-cli, ping]}
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 2
+          livenessProbe:
+            exec: {command: [redis-cli, ping]}
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3

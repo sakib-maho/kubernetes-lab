@@ -1,0 +1,40 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "kl.fullname" . }}-test
+  labels: {{- include "kl.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  restartPolicy: Never
+  containers:
+    - name: test
+      image: "{{ .Values.image.repository }}:{{ include "kl.imageTag" . }}"
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      env:
+        - {name: API, value: "http://{{ include "kl.fullname" . }}-api:8000"}
+        - {name: POSTGRES_HOST, value: "{{ include "kl.fullname" . }}-postgres"}
+        - {name: REDIS_HOST, value: "{{ include "kl.fullname" . }}-redis"}
+        - {name: EXPECT_BLOCKED, value: "{{ .Values.networkPolicy.enabled }}"}
+      command:
+        - python
+        - -c
+        - |
+          import json, os, socket, urllib.request
+          api = os.environ["API"]
+          for path in ("/health/ready", "/api/version", "/api/database", "/api/visits"):
+              with urllib.request.urlopen(api + path, timeout=5) as r:
+                  assert r.status == 200, (path, r.status)
+              print("ok", path)
+          version = json.load(urllib.request.urlopen(api + "/api/version"))["version"]
+          print("version", version)
+          # This Pod is not an API Pod: with NetworkPolicy enabled the data tier must refuse it.
+          for name, port in ((os.environ["POSTGRES_HOST"], 5432), (os.environ["REDIS_HOST"], 6379)):
+              try:
+                  socket.create_connection((name, port), timeout=3).close(); reachable = True
+              except OSError:
+                  reachable = False
+              blocked_expected = os.environ["EXPECT_BLOCKED"] == "true"
+              assert reachable != blocked_expected, (name, port, "reachable" if reachable else "blocked")
+              print("ok", name, "blocked" if not reachable else "reachable (policy disabled)")
