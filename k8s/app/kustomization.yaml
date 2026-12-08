@@ -8,6 +8,7 @@ resources:
   - 05-redis-deployment.yaml
   - 06-api-service.yaml
   - 07-api-deployment.yaml
+  - 08-api-hpa.yaml
 secretGenerator:
   - name: app-secrets
     namespace: kubernetes-lab
