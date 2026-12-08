@@ -267,3 +267,30 @@ Verified on 2026-12-08 (Asia/Tokyo):
 - `cleanup-security.sh --policies --ingress` initially failed on mixed `resource/name` syntax; after the fix it removed the policies, Ingress, `lab-tls`, Traefik and its RBAC. I reinstalled via `install-ingress.sh` and `install-security.sh`, and all Phase 7 verification scripts passed again.
 - Docker Desktop had stopped; after restarting it the kind nodes came back and all Pods recovered (restart counts 1, data and PVC intact).
 - A mistake: testing `generate-tls.sh` against temporary directories overwrote the cluster Secret `lab-tls` with a test certificate; it was reapplied from the real files.
+
+## Phase 8 — Release management
+
+### Concepts
+
+- `maxUnavailable: 0` + `maxSurge: 1` keeps every old Pod until a new Pod is Ready; a failed rollout therefore stalls instead of causing an outage.
+- A failed rollout is reported (`ProgressDeadlineExceeded`) but not reverted; `kubectl rollout undo` is a deliberate action.
+- Rollback reverts the Pod template only. It cannot reverse database schema changes (see `docs/release-management.md`).
+
+### Verified results
+
+Verified on 2026-12-08 (Asia/Tokyo). The traffic loop sent about 5 sequential requests per second through Traefik (loopback port-forward) to `/health/ready` and `/api/version`:
+
+- Added `/api/version`; built and loaded `kubernetes-lab-app:0.2.0` and `0.3.0`; 5 unit tests passed. The Deployment now uses `RollingUpdate` (0/1), `progressDeadlineSeconds: 90`, `revisionHistoryLimit: 5`, `minReadySeconds: 5`; server-side dry-run passed.
+- Final `verify-release.sh` run (the third run, passed): rolling update 0.2.0 → 0.3.0: 67 requests, 0 failed, 36 answered by 0.2.0 then 31 by 0.3.0; ready endpoints never below 2.
+- Bad image tag: the new Pod reached `ErrImagePull`/`ImagePullBackOff`, the Deployment reported `Progressing=False (ProgressDeadlineExceeded)` with `Available=True`, 322 requests / 0 failed, 2 ready endpoints throughout. `kubectl rollout undo` restored 0.3.0.
+- Invalid readiness probe (`/health/does-not-exist`): the new Pod ran but never became Ready (`Readiness probe failed: HTTP probe failed with statuscode: 404`); 328 requests / 0 failed, 2 ready endpoints. `rollout undo --to-revision=44` (the 0.2.0 ReplicaSet) restored version 0.2.0 and the original probe path; its measurement window (61 requests, 0 failed) includes some time before the version switched.
+- After rollback: PostgreSQL marker row intact, PVC UID and `app-secrets` resourceVersion unchanged, replicas 2 → 2 and equal to the HPA's desired count. Overall 819 requests, 0 failed.
+- Regression in the same session: `verify-app`, `verify-ingress`, `verify-resources`, `verify-health` and `load-test-hpa` (0 of 7745 failed; apply-based redeploy kept 5 replicas) passed.
+
+### Limitations and failures
+
+- One earlier full run of `verify-release.sh` failed: with the bad image tag, `ProgressDeadlineExceeded` was not seen within the script's 150 s wait. A manual repeat showed the condition after about 90 s, and the next full run passed. I did not find the cause of the single failure; the restore trap returned the Deployment to 0.2.0.
+- HPA ownership during release was checked at the 2-replica minimum only; the scaled-up check is the existing `apply` redeploy at 5 replicas, not a rollout at 5.
+- A sequential 5 req/s sampler cannot prove zero-downtime for brief gaps; 0 failed requests means none were observed.
+- The first script version aborted before dropping its test table, leaving a `release_check` table; the next run noticed it, and the table is dropped at the end of a passing run.
+- `kubectl rollout undo` warns that the `last-applied-configuration` annotation is not updated; the script restores the manifest with `kubectl apply` at the end.

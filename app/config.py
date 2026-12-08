@@ -5,6 +5,7 @@ import os
 @dataclass(frozen=True)
 class Settings:
     app_name: str = os.getenv("APP_NAME", "Kubernetes Lab")
+    app_version: str = os.getenv("APP_VERSION", "dev")
     app_environment: str = os.getenv("APP_ENVIRONMENT", "local")
     database_url: str = os.getenv(
         "DATABASE_URL",

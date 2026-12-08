@@ -43,7 +43,7 @@ flowchart LR
     APIService --> Data
 ```
 
-Startup, readiness, and liveness probes are described in [docs/health-management.md](docs/health-management.md). Resource limits, Metrics Server, and the API HPA are described in [docs/resources-autoscaling.md](docs/resources-autoscaling.md). Ingress, TLS, RBAC and NetworkPolicy are described in [docs/ingress-security.md](docs/ingress-security.md). Helm is intentionally deferred to their scheduled phases.
+Startup, readiness, and liveness probes are described in [docs/health-management.md](docs/health-management.md). Resource limits, Metrics Server, and the API HPA are described in [docs/resources-autoscaling.md](docs/resources-autoscaling.md). Ingress, TLS, RBAC and NetworkPolicy are described in [docs/ingress-security.md](docs/ingress-security.md). Rolling updates and rollback are described in [docs/release-management.md](docs/release-management.md). Helm and CI/CD are intentionally deferred to their scheduled phases.
 
 ## Prerequisites
 
@@ -166,7 +166,7 @@ Planned: GitHub Actions will test the app, build its image, create an ephemeral 
 
 ## Rolling updates and rollback
 
-Planned for the deployment operations phase and documented with verified commands when implemented.
+Zero-downtime rolling updates (`maxUnavailable: 0`), failed-rollout handling and `kubectl rollout undo` are implemented; run `./scripts/build-app-image.sh 0.3.0` then `./scripts/verify-release.sh`. See [docs/release-management.md](docs/release-management.md).
 
 ## Troubleshooting
 
