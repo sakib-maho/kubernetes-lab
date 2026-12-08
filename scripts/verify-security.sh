@@ -152,7 +152,9 @@ YAML
   check no list nodes
   check no create deployments.apps -n "${DEMO}"
   echo "-- in-cluster request with the ServiceAccount token --"
-  d apply -f - >/dev/null <<'YAML'
+  # Reuse the image already running the API (no hard-coded version).
+  api_image="$(kubectl --context "${CONTEXT}" -n kubernetes-lab get deployment api -o jsonpath='{.spec.template.spec.containers[0].image}')"
+  d apply -f - >/dev/null <<YAML
 apiVersion: v1
 kind: Pod
 metadata: {name: rbac-client}
@@ -162,7 +164,7 @@ spec:
   restartPolicy: Never
   containers:
     - name: c
-      image: kubernetes-lab-app:0.1.0
+      image: ${api_image}
       imagePullPolicy: IfNotPresent
       command: ["sleep", "300"]
 YAML
