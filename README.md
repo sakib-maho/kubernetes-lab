@@ -24,15 +24,18 @@ The API serves the frontend and OpenAPI documentation. `/api/database` verifies 
 ## Kubernetes architecture
 
 ```mermaid
-flowchart LR
-    Client --> Ingress[Ingress]
-    Ingress --> Service[Application Service]
-    Service --> Pods[FastAPI Pods]
-    Pods --> Postgres[(PostgreSQL)]
-    Pods --> Redis[(Redis)]
+flowchart TB
+    Client[Local client] -->|port-forward| APIService[api ClusterIP Service]
+    APIService --> API1[FastAPI Pod 1]
+    APIService --> API2[FastAPI Pod 2]
+    API1 & API2 -->|postgres:5432| PostgresService[Headless PostgreSQL Service]
+    API1 & API2 -->|redis:6379| RedisService[Redis ClusterIP Service]
+    PostgresService --> Postgres[PostgreSQL StatefulSet Pod]
+    RedisService --> Redis[Redis Deployment Pod]
+    Postgres --> PVC[(PersistentVolumeClaim)]
 ```
 
-This is the target architecture. Kubernetes manifests and Helm packaging are added incrementally so the Git history records each learning phase.
+Ingress, advanced probes, autoscaling, and Helm are intentionally deferred to their scheduled phases.
 
 ## Prerequisites
 
@@ -116,6 +119,28 @@ kubectl --context kind-kubernetes-lab --namespace kubernetes-lab delete -f k8s/c
 
 See [the core workloads guide](docs/core-workloads.md) for scaling, self-healing, Service discovery, and troubleshooting exercises.
 
+### Application deployment
+
+Build and load the versioned image, generate an ignored local Secret input, deploy, and verify:
+
+```bash
+./scripts/build-app-image.sh
+./scripts/generate-app-secret.sh
+./scripts/deploy-app.sh
+./scripts/verify-app.sh
+```
+
+The deployment contains two FastAPI replicas, one Redis replica, and one PostgreSQL StatefulSet replica. PostgreSQL uses a 1 Gi PersistentVolumeClaim. Services provide stable DNS names even when Pod IPs change.
+
+Access the frontend locally:
+
+```bash
+kubectl --context kind-kubernetes-lab --namespace kubernetes-lab \
+  port-forward service/api 18000:8000
+```
+
+Open `http://127.0.0.1:18000`. Run `./scripts/verify-postgres-persistence.sh` to replace the PostgreSQL Pod and confirm its test row survives. See [the application deployment guide](docs/application-deployment.md) for architecture, storage behavior, and cleanup.
+
 ## Helm
 
 Planned for the packaging phase. The chart will live under `helm/`.
@@ -144,6 +169,7 @@ Planned for the deployment operations phase and documented with verified command
 
 - The application image runs as a non-root user.
 - Secrets are supplied through environment variables and `.env` is ignored.
+- Kubernetes Secret values are generated locally in ignored `k8s/app/secret.env`; only key references are committed.
 - The repository contains no production credentials.
 - Local Compose credentials are explicitly disposable and must not be reused.
 
@@ -159,12 +185,14 @@ Verified locally on 2026-12-07:
 - All three kind nodes reached `Ready`; API readiness, system pods, cluster DNS, and pod-to-Service connectivity passed.
 - The core workload Deployment scaled from two replicas to three and back, recovered a deleted managed Pod, and kept its two baseline replicas across both worker nodes.
 - The ClusterIP Service resolved through cluster DNS and exposed two ready EndpointSlice addresses.
+- FastAPI, Redis, and PostgreSQL deployed successfully; all Services had ready EndpointSlices and the PostgreSQL claim was Bound.
+- The frontend and every API endpoint passed through port-forwarding; PostgreSQL data survived Pod replacement and the Redis counter advanced across both API replicas.
 
 See [the learning log](docs/learning-log.md) for commands and observed behavior.
 
 ## Limitations and production considerations
 
-This is a local learning environment, not a production reference architecture. PostgreSQL and Redis persistence, backups, TLS, high availability, network policies, external secret management, managed data services, image signing, and production observability require additional design.
+This is a local learning environment, not a production reference architecture. kind's local-path storage is tied to a cluster node and has no backup, replication, or multi-node failover. PostgreSQL high availability, Redis persistence, backups, TLS, network policies, external secret management, managed data services, image signing, and production observability require additional design.
 
 ## Roadmap
 
