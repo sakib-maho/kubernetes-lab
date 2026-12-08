@@ -118,7 +118,10 @@ YAML
   restarted_twice() { (($(t get pod -l app=crash -o jsonpath='{.items[0].status.containerStatuses[0].restartCount}') >= 2)); }
   wait_for 120 "restartCount >= 2" restarted_twice
   step "root cause: previous container logs and exit code"
-  t logs -l app=crash --previous --tail=3 | tee /dev/stderr | grep -q "DB_HOST is not set" || fail "previous logs missing the error"
+  # The previous container's logs can be unavailable for a moment while it is being replaced.
+  prev_logs_have_error() { local o; o="$(t logs -l app=crash --previous --tail=3 2>/dev/null)" && [[ "${o}" == *"DB_HOST is not set"* ]]; }
+  wait_for 60 "previous container logs show the error" prev_logs_have_error
+  t logs -l app=crash --previous --tail=3 2>/dev/null | sed 's/^/  /' || true
   [[ "$(t get pod -l app=crash -o jsonpath='{.items[0].status.containerStatuses[0].lastState.terminated.exitCode}')" == 3 ]] || fail "exit code not 3"
   ok "root cause: process exits 3 because DB_HOST is not set (not an image or scheduling problem)"
   step "fix: give the container a long-running command"
