@@ -1,0 +1,28 @@
+name: Lab cluster
+description: Pinned tools, ephemeral kind cluster, versioned images, Metrics Server, Kustomize app, Ingress and NetworkPolicies.
+runs:
+  using: composite
+  steps:
+    - name: Install pinned tools
+      shell: bash
+      run: ./scripts/ci-install-tools.sh
+    - name: Create kind cluster
+      shell: bash
+      run: ./scripts/create-cluster.sh
+    - name: Build and load versioned images
+      shell: bash
+      run: |
+        ./scripts/build-app-image.sh 0.2.0
+        ./scripts/build-app-image.sh 0.3.0
+    - name: Install Metrics Server
+      shell: bash
+      run: ./scripts/install-metrics-server.sh
+    - name: Deploy application with Kustomize
+      shell: bash
+      run: ./scripts/deploy-app.sh
+    - name: Install Ingress
+      shell: bash
+      run: ./scripts/install-ingress.sh
+    - name: Install NetworkPolicies
+      shell: bash
+      run: ./scripts/install-security.sh

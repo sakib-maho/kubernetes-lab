@@ -35,8 +35,13 @@ k top pods
 
 echo "== HPA =="
 [[ "$(k get hpa api -o jsonpath='{.spec.minReplicas}/{.spec.maxReplicas}/{.spec.metrics[0].resource.target.averageUtilization}')" == "2/5/50" ]] || fail "unexpected HPA spec"
+# Freshly (re)created Pods have no metrics for a while; give the HPA up to 120s.
+deadline=$((SECONDS + 120))
+until [[ "$(k get hpa api -o jsonpath='{.status.conditions[?(@.type=="ScalingActive")].status}')" == True ]]; do
+  ((SECONDS < deadline)) || { k get hpa api -o jsonpath='{range .status.conditions[*]}{.type}={.status} ({.reason}){"\n"}{end}'; fail "HPA ScalingActive is not True"; }
+  sleep 5
+done
 k get hpa api -o jsonpath='{range .status.conditions[*]}{.type}={.status} ({.reason}){"\n"}{end}'
-k get hpa api -o jsonpath='{.status.conditions[?(@.type=="ScalingActive")].status}' | grep -qx True || fail "HPA ScalingActive is not True"
 if grep -q '^  replicas:' "${SCRIPT_DIR}/../k8s/app/07-api-deployment.yaml"; then
   fail "api Deployment manifest sets replicas; deploy would reset HPA-managed scale"
 fi

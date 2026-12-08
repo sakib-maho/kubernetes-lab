@@ -1,0 +1,175 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      failure_exercises:
+        description: Also run the expensive failure exercises
+        type: boolean
+        default: false
+      diagnostics_drill:
+        description: Deliberately fail the integration job (with planted canary secrets) to inspect the diagnostics artifact
+        type: boolean
+        default: false
+
+# One run per ref; a newer push cancels the older run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Read-only token. No repository secrets are used anywhere; credentials for the
+# ephemeral cluster are generated at run time and discarded with the runner.
+permissions:
+  contents: read
+
+jobs:
+  static:
+    name: Static checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Python unit tests
+        run: |
+          pip install -e '.[test]'
+          pytest -q
+      - name: Shell validation
+        run: |
+          for f in scripts/*.sh; do bash -n "$f"; done
+          shellcheck --severity=error scripts/*.sh
+      - name: Install pinned Helm
+        run: ./scripts/ci-install-tools.sh
+      - name: Helm lint and schema validation
+        run: |
+          helm lint helm/kubernetes-lab --set existingSecret=x --strict
+          helm template t helm/kubernetes-lab --set existingSecret=x >/dev/null
+          if helm template t helm/kubernetes-lab --set existingSecret=x --set image.pullPolicy=Sometimes >/dev/null 2>&1; then
+            echo "schema accepted an invalid pullPolicy" >&2; exit 1
+          fi
+          helm package helm/kubernetes-lab -d "${RUNNER_TEMP}"
+
+  integration:
+    name: Integration (kind)
+    needs: static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/lab-cluster
+      - name: Server-side validation
+        timeout-minutes: 3
+        run: |
+          kubectl --context kind-kubernetes-lab apply --dry-run=server -k k8s/app
+          kubectl --context kind-kubernetes-lab apply --dry-run=server -k k8s/ingress
+          kubectl --context kind-kubernetes-lab apply --dry-run=server -k k8s/security
+      - name: Application integration test
+        timeout-minutes: 5
+        run: ./scripts/verify-app.sh
+      - name: Metrics Server (kubectl top pods)
+        timeout-minutes: 3
+        run: |
+          for i in $(seq 1 30); do
+            kubectl --context kind-kubernetes-lab -n kubernetes-lab top pods && exit 0
+            sleep 5
+          done
+          echo "no pod metrics within 150s" >&2; exit 1
+      - name: Ingress and TLS
+        timeout-minutes: 5
+        run: ./scripts/verify-ingress.sh
+      - name: NetworkPolicy enforcement
+        timeout-minutes: 5
+        run: ./scripts/verify-security.sh app-policies
+      - name: Rolling update, failed rollouts and rollback
+        timeout-minutes: 12
+        run: ./scripts/verify-release.sh
+      - name: Helm install, upgrade, rollback and helm test
+        timeout-minutes: 15
+        run: ./scripts/verify-helm.sh
+      - name: Diagnostics drill (manual, deliberate failure)
+        if: github.event_name == 'workflow_dispatch' && inputs.diagnostics_drill
+        run: |
+          k() { kubectl --context kind-kubernetes-lab -n kubernetes-lab "$@"; }
+          k create secret generic ci-canary --from-literal=token=CANARY-leak-test-0123456789
+          k apply -f - <<'YAML'
+          apiVersion: v1
+          kind: Pod
+          metadata: {name: canary-logger}
+          spec:
+            restartPolicy: Never
+            containers:
+              - name: c
+                image: kubernetes-lab-app:0.2.0
+                imagePullPolicy: IfNotPresent
+                command: [sh, -c, 'echo "canary=$CANARY url=$DATABASE_URL pw=$PW"; sleep 60']
+                env:
+                  - {name: CANARY, valueFrom: {secretKeyRef: {name: ci-canary, key: token}}}
+                  - {name: DATABASE_URL, valueFrom: {secretKeyRef: {name: app-secrets, key: DATABASE_URL}}}
+                  - {name: PW, valueFrom: {secretKeyRef: {name: app-secrets, key: POSTGRES_PASSWORD}}}
+          YAML
+          k wait --for=condition=Ready pod/canary-logger --timeout=60s
+          sleep 3
+          echo "Deliberate failure for the diagnostics drill" >&2
+          exit 1
+      - name: Collect sanitized diagnostics
+        id: diagnostics
+        if: failure()
+        run: ./scripts/ci-diagnostics.sh diagnostics
+      - name: Upload diagnostics (only after successful redaction)
+        if: failure() && steps.diagnostics.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-diagnostics
+          path: diagnostics/
+          retention-days: 7
+      - name: Remove Helm test resources
+        if: always()
+        run: ./scripts/cleanup-helm.sh
+
+  # Expensive, disruptive exercises (dependency outages, probe failures, load, OOM).
+  # Not part of routine PR checks: runs on pushes to main and on manual request.
+  failure-exercises:
+    name: Failure exercises (kind)
+    needs: static
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.failure_exercises)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/lab-cluster
+      - name: Probes and dependency outages
+        timeout-minutes: 15
+        run: ./scripts/verify-health.sh
+      - name: Resources, throttling and OOMKilled
+        timeout-minutes: 10
+        run: ./scripts/verify-resources.sh
+      - name: HPA load test
+        timeout-minutes: 15
+        run: ./scripts/load-test-hpa.sh
+      - name: RBAC, Secrets and DNS demos
+        timeout-minutes: 10
+        run: ./scripts/verify-security.sh all
+      - name: Collect sanitized diagnostics
+        id: diagnostics
+        if: failure()
+        run: ./scripts/ci-diagnostics.sh diagnostics
+      - name: Upload diagnostics (only after successful redaction)
+        if: failure() && steps.diagnostics.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: exercises-diagnostics
+          path: diagnostics/
+          retention-days: 7
