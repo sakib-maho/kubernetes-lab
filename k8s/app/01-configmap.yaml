@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: kubernetes-lab
+  labels:
+    app.kubernetes.io/part-of: kubernetes-lab
+data:
+  APP_NAME: "Kubernetes Lab"
+  APP_ENVIRONMENT: "local-kind"
+  REDIS_URL: "redis://redis:6379/0"

@@ -9,3 +9,4 @@ htmlcov/
 dist/
 build/
 *.egg-info/
+k8s/app/secret.env
