@@ -338,3 +338,27 @@ Failures CI exposed and fixed (none reproduced on the local Mac):
 Verified locally: `ci-diagnostics.sh` against the live cluster redacted 2 secret values across 16 files and the generated PostgreSQL password appeared in none of them. The upload path itself ran in the earlier failing runs (artifact step succeeded) but I did not download and inspect a CI artifact.
 
 Limitations: runner timing varies and timing-sensitive checks may flake (three of the four fixes above were such races); Kubernetes compatibility is tested on 1.37.0 only; images are never pushed to a registry; Traefik and its images are pulled from public registries at run time; no required-status-check or branch-protection settings were changed; `shellcheck` runs at `--severity=error` only.
+
+### PR #11 follow-ups (diagnostics)
+
+- `ci-diagnostics.sh` now collects into a private temp dir, redacts, re-scans for every Secret value, and only then writes the upload directory; if Secrets cannot be listed (tested with a failing `kubectl` shim) or a leftover is found, the output directory is removed and the script exits non-zero. The workflow uploads only when that step succeeded.
+- Controlled drill (workflow_dispatch `diagnostics_drill=true`, run 48076423334): a Pod logging a planted canary Secret, `DATABASE_URL` and the DB password was created and the job failed on purpose. I downloaded the real artifact (24 files): no `CANARY-` string, no password, no URL password; the log lines read `canary=[REDACTED] url=[REDACTED] pw=[REDACTED]`. Latest PR head passed CI (run 48076423846) before merge.
+
+## Phase 11: failure recovery and troubleshooting
+
+`scripts/troubleshoot.sh` (disposable namespace `troubleshoot-lab`), runbook in `docs/troubleshooting.md`. Each exercise reproduced the failure, inspected symptoms, identified the cause, fixed it and verified recovery.
+
+Verified results:
+- CI (workflow_dispatch with failure exercises, run 48142041692, all green): Static 18 s, Integration 13 min 12 s, Failure exercises 18 min 17 s, including all nine troubleshooting exercises. Worker stop: node NotReady about 50 s after `docker stop`, all 4 stateless replicas Ready on surviving nodes within about 17 s after that (toleration window set to 15 s), node Ready again 2 s after restart, original api/redis/postgres-0/traefik Ready afterwards.
+- Local cluster: exercises 1-3 (crashloop, pending, selector), 4-6 (dns, missing-refs, pvc) and 7-8 (drain, pdb) passed. The worker-stop exercise (9) was run in CI only; I did not stop a worker of the local lab cluster.
+- Drain exercise: 2 of 4 demo pods on the target worker were evicted and rescheduled; after uncordon, 4 of 8 pods used the node again. PDB exercise: `minAvailable: 3` of 3 blocked drain ("Cannot evict pod as it would violate the pod's disruption budget"); after switching to `maxUnavailable: 1` the drain completed. Lowest sampled ready count was 3 of 3 locally and 2 of 3 in CI (both within the budget).
+- Every run compared PostgreSQL PVC UID, `app-secrets` resourceVersion, API Deployment generation and the `postgres-0` Pod UID before and after: unchanged. PostgreSQL's node is chosen as never-disturbed; disruption always targets another worker, and drains use `--pod-selector`. A credential scan of the tree found no application password outside the git-ignored `secret.env`.
+
+Surprises and fixes:
+- Kubernetes 1.37 often shows `STATUS Error` instead of `CrashLoopBackOff` between restarts; the exercise now checks the kubelet `Back-off restarting failed container` event.
+- `kubectl logs --previous` failed on the CI runner ("unable to retrieve container logs") though it worked locally; the exercise uses the exit code and pod spec as evidence and shows logs only when available.
+- `command: [true]` in YAML is a boolean and was rejected; quoted.
+- `set -o pipefail` aborted a `kubectl get ... | tail` on a NotFound that was the expected symptom.
+- My local sandbox's host clock jumped by minutes at times, which made wall-clock `SECONDS` deadlines expire early; waits in this script now count polls instead. It looked like cluster slowness until I compared node and host clocks.
+
+Limitations: the worker-stop exercise briefly takes down any original workloads on that worker (API replica, Redis, Traefik) and is only run in CI automatically; timing-based exercises may be slower on busy runners; compatibility remains tested on Kubernetes 1.37.0 only.

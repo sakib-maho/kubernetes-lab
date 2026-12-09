@@ -144,7 +144,7 @@ jobs:
     needs: static
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.failure_exercises)
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -162,10 +162,16 @@ jobs:
       - name: RBAC, Secrets and DNS demos
         timeout-minutes: 10
         run: ./scripts/verify-security.sh all
+      - name: Troubleshooting exercises (incl. cordon/drain, PDB, worker stop)
+        timeout-minutes: 25
+        run: ./scripts/troubleshoot.sh --allow-node-stop
       - name: Collect sanitized diagnostics
         id: diagnostics
         if: failure()
         run: ./scripts/ci-diagnostics.sh diagnostics
+      - name: Remove troubleshooting resources
+        if: always()
+        run: ./scripts/cleanup-troubleshoot.sh
       - name: Upload diagnostics (only after successful redaction)
         if: failure() && steps.diagnostics.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

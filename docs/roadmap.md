@@ -12,5 +12,5 @@ Each phase is implemented, verified, documented, committed, and pushed independe
 8. **Release operations — complete** — rolling updates, failed deployments, and rollbacks.
 9. **Helm packaging — complete** — reusable, validated application chart.
 10. **CI/CD — complete** — tests and an ephemeral kind deployment in GitHub Actions.
-11. **Failure practice** — reproduce and diagnose common Kubernetes failures.
+11. **Failure practice — complete** — reproduce and diagnose common Kubernetes failures.
 12. **Final review** — integration tests, security review, and documentation audit.
