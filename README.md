@@ -45,7 +45,7 @@ flowchart LR
     APIService --> Data
 ```
 
-Startup, readiness, and liveness probes are described in [docs/health-management.md](docs/health-management.md). Resource limits, Metrics Server, and the API HPA are described in [docs/resources-autoscaling.md](docs/resources-autoscaling.md). Ingress, TLS, RBAC and NetworkPolicy are described in [docs/ingress-security.md](docs/ingress-security.md). Rolling updates and rollback are described in [docs/release-management.md](docs/release-management.md). Helm packaging is described in [docs/helm-packaging.md](docs/helm-packaging.md). CI/CD is deferred to its scheduled phase.
+Startup, readiness, and liveness probes are described in [docs/health-management.md](docs/health-management.md). Resource limits, Metrics Server, and the API HPA are described in [docs/resources-autoscaling.md](docs/resources-autoscaling.md). Ingress, TLS, RBAC and NetworkPolicy are described in [docs/ingress-security.md](docs/ingress-security.md). Rolling updates and rollback are described in [docs/release-management.md](docs/release-management.md). Helm packaging is described in [docs/helm-packaging.md](docs/helm-packaging.md), and the complete pipeline is documented in [docs/ci-cd.md](docs/ci-cd.md).
 
 ## Prerequisites
 
@@ -205,12 +205,17 @@ Rolling updates with `maxUnavailable: 0` kept ready endpoints at 2 or more and s
 - Kubernetes Secret values are generated locally in ignored `k8s/app/secret.env`; only key references are committed.
 - The repository contains no production credentials.
 - Local Compose credentials are explicitly disposable and must not be reused.
+- The application image runs as non-root; infrastructure components drop capabilities where configured. The lab also uses least-privilege RBAC, data-tier NetworkPolicies, and a read-only GitHub Actions token.
+- This lab has no application authentication, external secret manager, image signing, admission policy or production vulnerability gate.
 
 ## Verified test results
 
-Verified locally on 2026-12-07:
+Final local review on 2026-12-09 (Asia/Tokyo):
 
-- `pytest -q`: 4 passed (one upstream FastAPI/Starlette test-client deprecation warning on Python 3.15).
+- `pytest -q`: 5 passed (one upstream FastAPI/Starlette test-client deprecation warning on Python 3.15).
+- Every shell script passed `bash -n`; CI runs ShellCheck at error severity.
+- `helm lint --strict` and `helm template` passed; all application, ingress and security Kustomize trees passed server-side dry-run.
+- The preserved cluster had three Ready Kubernetes 1.37.0 nodes, four Ready application Pods, ready EndpointSlices and the original 1 Gi PostgreSQL PVC bound.
 - `docker compose config --quiet`: passed.
 - `docker compose up --build --wait`: FastAPI, PostgreSQL, and Redis became healthy on Apple Silicon.
 - Runtime checks returned `alive`, `ready`, database `lab`, and an incrementing Redis visit count.
@@ -221,11 +226,11 @@ Verified locally on 2026-12-07:
 - FastAPI, Redis, and PostgreSQL deployed successfully; all Services had ready EndpointSlices and the PostgreSQL claim was Bound.
 - The frontend and every API endpoint passed through port-forwarding; PostgreSQL data survived Pod replacement and the Redis counter advanced across both API replicas.
 
-See [the learning log](docs/learning-log.md) for commands and observed behavior.
+The CI badge links to fresh-checkout runs on disposable GitHub-hosted kind clusters. See [the learning log](docs/learning-log.md) for commands and observed behavior, [interview notes](docs/interview-notes.md) for concise explanations, and [production considerations](docs/production-considerations.md) for recommendations that are not implemented here.
 
 ## Limitations and production considerations
 
-This is a local learning environment, not a production reference architecture. kind's local-path storage is tied to a cluster node and has no backup, replication, or multi-node failover. PostgreSQL high availability, Redis persistence, backups, TLS, network policies, external secret management, managed data services, image signing, and production observability require additional design.
+This is a local learning environment, not a production reference architecture. kind's local-path storage is tied to a cluster node and has no backup, replication, or multi-node failover. The lab uses self-signed TLS, a single PostgreSQL replica, disposable Redis and one tested Kubernetes version. PostgreSQL HA, backups, external secret management, image signing, production observability and multi-zone recovery require additional design; see [production considerations](docs/production-considerations.md).
 
 ## Roadmap
 

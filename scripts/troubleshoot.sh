@@ -436,6 +436,23 @@ node_unschedulable() { [[ "$(kubectl --context "${CONTEXT}" get node "${TARGET}"
 # ---- 7. cordon / drain / uncordon -----------------------------------------------------
 ex_drain() {
   echo "== 7. Worker cordon, drain and uncordon (${TARGET}) =="
+  # Regression guard: this unmanaged Pod shares the broad exercise label that
+  # previously made kubectl drain abort. The drain selector must exclude it.
+  # The bystander is pinned to the drain target, so it is always in the drain's scope
+  # of candidates (reproduces the CI failure deterministically), and it carries the
+  # broad exercise label that the old selector matched.
+  t apply -f - >/dev/null <<YAML
+apiVersion: v1
+kind: Pod
+metadata: {name: bystander, labels: {exercise: troubleshoot, app: bystander}}
+spec:
+  terminationGracePeriodSeconds: 1
+  nodeSelector: {kubernetes.io/hostname: "${TARGET}"}
+  containers:
+    - {name: c, image: "${IMG}", imagePullPolicy: IfNotPresent, command: [sleep, "3600"]}
+YAML
+  t wait --for=condition=Ready pod/bystander --timeout=90s >/dev/null
+  client_uid="$(t get pod bystander -o jsonpath='{.metadata.uid}')"
   spread_deploy drain-demo 4
   before="$(pods_on drain-demo "${TARGET}")"
   ((before >= 1)) || fail "no demo pod landed on ${TARGET}"
@@ -447,10 +464,19 @@ ex_drain() {
   [[ "$(pods_on drain-demo "${TARGET}")" == "${before}" ]] || fail "cordon moved pods"
   ok "node SchedulingDisabled; pods unchanged"
   step "drain (only disposable pods are selected)"
-  kubectl --context "${CONTEXT}" drain "${TARGET}" --pod-selector=exercise=troubleshoot --ignore-daemonsets --delete-emptydir-data --timeout=120s 2>&1 | tail -3
+  kubectl --context "${CONTEXT}" drain "${TARGET}" --pod-selector=app=drain-demo --ignore-daemonsets --delete-emptydir-data --timeout=120s 2>&1 | tail -3
   t rollout status deployment/drain-demo --timeout=120s >/dev/null
   [[ "$(pods_on drain-demo "${TARGET}")" == 0 ]] || fail "pods remain on drained node"
   [[ "$(ready_count drain-demo)" == 4 ]] || fail "replicas not recovered"
+  [[ "$(t get pod bystander -o jsonpath='{.metadata.uid}')" == "${client_uid}" && "$(t get pod bystander -o jsonpath='{.spec.nodeName}')" == "${TARGET}" ]] || fail "unrelated standalone Pod was evicted or replaced"
+  ok "unmanaged bystander Pod (label exercise=troubleshoot, on the drained node) remained untouched"
+  # Regression: the old broad selector must be refused for this Pod (and we do not use --force).
+  broad="$(kubectl --context "${CONTEXT}" drain "${TARGET}" --pod-selector=exercise=troubleshoot --ignore-daemonsets --dry-run=server 2>&1 || true)"
+  if [[ "${broad}" == *"declare no controller"* && "${broad}" == *"troubleshoot-lab/bystander"* ]]; then
+    ok "regression confirmed: selector exercise=troubleshoot is refused (Pods without a controller); the narrowed selector avoids it"
+  else
+    fail "expected the broad selector to be refused for unmanaged Pods"
+  fi
   ok "all 4 replicas rescheduled to other nodes and Ready"
   step "uncordon: node schedulable again"
   kubectl --context "${CONTEXT}" uncordon "${TARGET}" >/dev/null

@@ -362,3 +362,15 @@ Surprises and fixes:
 - My local sandbox's host clock jumped by minutes at times, which made wall-clock `SECONDS` deadlines expire early; waits in this script now count polls instead. It looked like cluster slowness until I compared node and host clocks.
 
 Limitations: the worker-stop exercise briefly takes down any original workloads on that worker (API replica, Redis, Traefik) and is only run in CI automatically; timing-based exercises may be slower on busy runners; compatibility remains tested on Kubernetes 1.37.0 only.
+
+## Phase 12: final project review
+
+Verified on 2026-12-09 (Asia/Tokyo): 5 unit tests, Compose configuration, shell syntax, strict Helm lint/template, and server-side dry-run for the app, ingress and security overlays passed. The preserved cluster had three Ready nodes; FastAPI, PostgreSQL and Redis were Ready; every Service had ready endpoints; and the original 1 Gi PostgreSQL PVC remained Bound.
+
+The repository review confirmed a public MIT-licensed repository with the intended description/topics, SHA-pinned third-party Actions, read-only CI permissions, non-root application image, scoped RBAC, data-tier NetworkPolicies and no tracked local Secret or TLS private-key input. `pip-audit` found one test-only advisory in pytest 9.0.2; after pinning 9.0.3, the audit reported no known vulnerabilities in the auditable Python packages. Docker Scout image CVE results were unavailable because the local CLI requires Docker Hub authentication, so image vulnerability status remains an explicit limitation. Production recommendations are documented separately and are not claimed as implemented. Fresh-checkout routine and extended CI results are recorded in the final pull request.
+
+Extended CI run 48238307926 exposed a real Exercise 7 regression: `--pod-selector=exercise=troubleshoot` also selected the unmanaged `client` Pod left by an earlier exercise, so `kubectl drain` correctly refused to delete a Pod without a controller. The fix narrows the selector to `app=drain-demo` without `--force`. The exercise now deliberately keeps the broadly labelled standalone client present and verifies its UID is unchanged after the drain.
+
+### Exercise 7 regression test
+
+Run 48238307926 failed because the drain selector `exercise=troubleshoot` matched the standalone `client` Pod and `kubectl drain` refused ("cannot delete Pods that declare no controller ... troubleshoot-lab/client"), correctly; `--force` was deliberately not added. The drain now selects only `app=drain-demo`. A regression guard in the exercise creates an unmanaged `bystander` Pod carrying the broad label and pinned to the drain target (so it is always in scope), then verifies after the drain that its UID and node are unchanged, and that a server-side dry-run drain with the old broad selector is still refused naming that Pod. Passed locally against the live cluster.
