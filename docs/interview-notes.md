@@ -6,7 +6,7 @@ Concise explanations below are backed by exercises in this repository.
 
 - **Pod vs Deployment:** a Pod is one scheduling unit. A Deployment owns ReplicaSets, converges replica count and performs rolling updates. Deleting a managed Pod caused the Deployment to create a replacement; deleting a standalone Pod did not.
 - **Deployment vs StatefulSet:** Deployments suit interchangeable replicas. StatefulSets give stable identity and per-replica storage. PostgreSQL uses `postgres-0` and a retained PVC; Redis and FastAPI use Deployments.
-- **Service and DNS:** a Service provides a stable virtual address and DNS name while EndpointSlices track ready Pod addresses. FastAPI connects to `postgres:5432` and `redis:6379`, not Pod IPs.
+- **Service and DNS:** a Service provides a stable virtual address and DNS name while EndpointSlices track selected Pod addresses and readiness conditions. Unready endpoints are excluded from normal Service traffic but can remain listed with `ready=false`. FastAPI connects to `postgres:5432` and `redis:6379`, not Pod IPs.
 - **PV vs PVC:** a PVC is a workload's storage request; a PV is the bound storage resource. kind's local-path provisioner is node-local and is not highly available.
 - **ConfigMap vs Secret:** ConfigMaps hold non-sensitive configuration. Secrets separate sensitive values from manifests but are not automatically encrypted or externally managed. This lab generates ignored local Secret input and commits only references.
 - **Probes:** startup delays liveness/readiness until startup succeeds; readiness controls traffic eligibility; liveness restarts a failed container. Dependency outages removed FastAPI endpoints without restarting it, while a genuine liveness failure increased the container restart count.

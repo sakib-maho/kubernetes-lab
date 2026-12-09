@@ -436,6 +436,10 @@ node_unschedulable() { [[ "$(kubectl --context "${CONTEXT}" get node "${TARGET}"
 # ---- 7. cordon / drain / uncordon -----------------------------------------------------
 ex_drain() {
   echo "== 7. Worker cordon, drain and uncordon (${TARGET}) =="
+  # Regression guard: this unmanaged Pod shares the broad exercise label that
+  # previously made kubectl drain abort. The drain selector must exclude it.
+  t get pod client >/dev/null 2>&1 || client_pod
+  client_uid="$(t get pod client -o jsonpath='{.metadata.uid}')"
   spread_deploy drain-demo 4
   before="$(pods_on drain-demo "${TARGET}")"
   ((before >= 1)) || fail "no demo pod landed on ${TARGET}"
@@ -447,10 +451,12 @@ ex_drain() {
   [[ "$(pods_on drain-demo "${TARGET}")" == "${before}" ]] || fail "cordon moved pods"
   ok "node SchedulingDisabled; pods unchanged"
   step "drain (only disposable pods are selected)"
-  kubectl --context "${CONTEXT}" drain "${TARGET}" --pod-selector=exercise=troubleshoot --ignore-daemonsets --delete-emptydir-data --timeout=120s 2>&1 | tail -3
+  kubectl --context "${CONTEXT}" drain "${TARGET}" --pod-selector=app=drain-demo --ignore-daemonsets --delete-emptydir-data --timeout=120s 2>&1 | tail -3
   t rollout status deployment/drain-demo --timeout=120s >/dev/null
   [[ "$(pods_on drain-demo "${TARGET}")" == 0 ]] || fail "pods remain on drained node"
   [[ "$(ready_count drain-demo)" == 4 ]] || fail "replicas not recovered"
+  [[ "$(t get pod client -o jsonpath='{.metadata.uid}')" == "${client_uid}" ]] || fail "unrelated standalone client Pod was replaced"
+  ok "unrelated standalone client Pod remained untouched"
   ok "all 4 replicas rescheduled to other nodes and Ready"
   step "uncordon: node schedulable again"
   kubectl --context "${CONTEXT}" uncordon "${TARGET}" >/dev/null
