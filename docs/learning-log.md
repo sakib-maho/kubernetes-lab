@@ -362,3 +362,9 @@ Surprises and fixes:
 - My local sandbox's host clock jumped by minutes at times, which made wall-clock `SECONDS` deadlines expire early; waits in this script now count polls instead. It looked like cluster slowness until I compared node and host clocks.
 
 Limitations: the worker-stop exercise briefly takes down any original workloads on that worker (API replica, Redis, Traefik) and is only run in CI automatically; timing-based exercises may be slower on busy runners; compatibility remains tested on Kubernetes 1.37.0 only.
+
+## Phase 12: final project review
+
+Verified on 2026-12-09 (Asia/Tokyo): 5 unit tests, Compose configuration, shell syntax, strict Helm lint/template, and server-side dry-run for the app, ingress and security overlays passed. The preserved cluster had three Ready nodes; FastAPI, PostgreSQL and Redis were Ready; every Service had ready endpoints; and the original 1 Gi PostgreSQL PVC remained Bound.
+
+The repository review confirmed a public MIT-licensed repository with the intended description/topics, SHA-pinned third-party Actions, read-only CI permissions, non-root application image, scoped RBAC, data-tier NetworkPolicies and no tracked local Secret or TLS private-key input. `pip-audit` found one test-only advisory in pytest 9.0.2; after pinning 9.0.3, the audit reported no known vulnerabilities in the auditable Python packages. Docker Scout image CVE results were unavailable because the local CLI requires Docker Hub authentication, so image vulnerability status remains an explicit limitation. Production recommendations are documented separately and are not claimed as implemented. Fresh-checkout routine and extended CI results are recorded in the final pull request.
